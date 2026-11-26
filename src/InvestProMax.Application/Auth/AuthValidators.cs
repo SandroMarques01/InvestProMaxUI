@@ -69,3 +69,12 @@ public sealed class ValidarTelegramRequestValidator : AbstractValidator<ValidarT
         RuleFor(x => x.TelegramId).GreaterThan(0);
     }
 }
+
+public sealed class AtualizarMinhaContaRequestValidator : AbstractValidator<AtualizarMinhaContaRequest>
+{
+    public AtualizarMinhaContaRequestValidator()
+    {
+        RuleFor(x => x.Email).NotEmpty().EmailAddress().MaximumLength(150);
+        RuleFor(x => x.NomeUsuario).NotEmpty().MinimumLength(3).MaximumLength(50);
+    }
+}

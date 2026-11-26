@@ -342,4 +342,126 @@ public class AuthServiceTests
         respAprovado.StatusCadastro.Should().Be(StatusCadastroUsuario.Aprovado);
         respAprovado.Autenticacao!.AccessToken.Should().Be("jwt-google");
     }
+
+    [Fact]
+    public async Task ObterMinhaConta_retorna_dados_do_usuario_autenticado()
+    {
+        var usuario = new Usuario
+        {
+            Id = Guid.NewGuid(),
+            Nome = "João Silva",
+            Email = "joao@teste.local",
+            NomeUsuario = "joao",
+            Ativo = true,
+            StatusCadastro = StatusCadastroUsuario.Aprovado
+        };
+        _usuarioRepository.Setup(r => r.ObterPorIdAsync(usuario.Id, default)).ReturnsAsync(usuario);
+
+        var resposta = await _sut.ObterMinhaContaAsync(usuario.Id);
+
+        resposta.Id.Should().Be(usuario.Id);
+        resposta.Email.Should().Be("joao@teste.local");
+        resposta.NomeUsuario.Should().Be("joao");
+    }
+
+    [Fact]
+    public async Task AtualizarMinhaConta_atualiza_email_e_login_e_emite_novo_token()
+    {
+        var usuario = new Usuario
+        {
+            Id = Guid.NewGuid(),
+            Nome = "João Silva",
+            Email = "joao@teste.local",
+            NomeUsuario = "joao",
+            Ativo = true,
+            StatusCadastro = StatusCadastroUsuario.Aprovado
+        };
+        _usuarioRepository.Setup(r => r.ObterPorIdAsync(usuario.Id, default)).ReturnsAsync(usuario);
+        _usuarioRepository.Setup(r => r.ExisteOutroComNomeUsuarioAsync("joao.novo", usuario.Id, default)).ReturnsAsync(false);
+        _usuarioRepository.Setup(r => r.ExisteOutroComEmailAsync("joao.novo@teste.local", usuario.Id, default)).ReturnsAsync(false);
+        _tokenService.Setup(t => t.GerarAccessToken(usuario))
+            .Returns(new TokenGerado("jwt-atualizado", DateTime.UtcNow.AddMinutes(20)));
+
+        var resposta = await _sut.AtualizarMinhaContaAsync(
+            usuario.Id,
+            new AtualizarMinhaContaRequest("  JOAO.Novo@Teste.Local ", "  joao.novo "));
+
+        usuario.NomeUsuario.Should().Be("joao.novo");
+        usuario.Email.Should().Be("joao.novo@teste.local");
+        resposta.Usuario.NomeUsuario.Should().Be("joao.novo");
+        resposta.Usuario.Email.Should().Be("joao.novo@teste.local");
+        resposta.Autenticacao.AccessToken.Should().Be("jwt-atualizado");
+        _usuarioRepository.Verify(r => r.AtualizarAsync(usuario, default), Times.Once);
+        _refreshTokenRepository.Verify(r => r.AdicionarAsync(It.IsAny<RefreshToken>(), default), Times.Once);
+    }
+
+    [Fact]
+    public async Task AtualizarMinhaConta_com_email_ou_login_de_outro_usuario_lanca_RegraDeNegocio()
+    {
+        var usuario = new Usuario
+        {
+            Id = Guid.NewGuid(),
+            Email = "joao@teste.local",
+            NomeUsuario = "joao",
+            Ativo = true
+        };
+        _usuarioRepository.Setup(r => r.ObterPorIdAsync(usuario.Id, default)).ReturnsAsync(usuario);
+        _usuarioRepository.Setup(r => r.ExisteOutroComNomeUsuarioAsync("maria", usuario.Id, default)).ReturnsAsync(true);
+
+        var acaoLoginDuplicado = () => _sut.AtualizarMinhaContaAsync(
+            usuario.Id,
+            new AtualizarMinhaContaRequest("joao@teste.local", "maria"));
+
+        await acaoLoginDuplicado.Should().ThrowAsync<RegraDeNegocioException>()
+            .WithMessage("*Nome de usuário*");
+
+        _usuarioRepository.Setup(r => r.ExisteOutroComNomeUsuarioAsync("joao", usuario.Id, default)).ReturnsAsync(false);
+        _usuarioRepository.Setup(r => r.ExisteOutroComEmailAsync("maria@teste.local", usuario.Id, default)).ReturnsAsync(true);
+
+        var acaoEmailDuplicado = () => _sut.AtualizarMinhaContaAsync(
+            usuario.Id,
+            new AtualizarMinhaContaRequest("maria@teste.local", "joao"));
+
+        await acaoEmailDuplicado.Should().ThrowAsync<RegraDeNegocioException>()
+            .WithMessage("*E-mail*");
+
+        _usuarioRepository.Verify(r => r.AtualizarAsync(It.IsAny<Usuario>(), default), Times.Never);
+    }
+
+    [Fact]
+    public async Task AtualizarMinhaConta_para_admin_impede_troca_de_login_mas_permite_troca_de_email()
+    {
+        var admin = new Usuario
+        {
+            Id = Guid.NewGuid(),
+            Nome = "Administrador",
+            Email = "admin@teste.local",
+            NomeUsuario = "admin",
+            Ativo = true,
+            StatusCadastro = StatusCadastroUsuario.Aprovado
+        };
+        _usuarioRepository.Setup(r => r.ObterPorIdAsync(admin.Id, default)).ReturnsAsync(admin);
+
+        var acaoTrocarLogin = () => _sut.AtualizarMinhaContaAsync(
+            admin.Id,
+            new AtualizarMinhaContaRequest("admin.novo@teste.local", "superadmin"));
+
+        await acaoTrocarLogin.Should().ThrowAsync<RegraDeNegocioException>()
+            .WithMessage("*administrador*");
+
+        _usuarioRepository.Setup(r => r.ExisteOutroComEmailAsync("admin.novo@teste.local", admin.Id, default)).ReturnsAsync(false);
+        _tokenService.Setup(t => t.GerarAccessToken(admin))
+            .Returns(new TokenGerado("jwt-admin-atualizado", DateTime.UtcNow.AddMinutes(20)));
+
+        var resposta = await _sut.AtualizarMinhaContaAsync(
+            admin.Id,
+            new AtualizarMinhaContaRequest("Admin.Novo@Teste.Local", "admin"));
+
+        admin.NomeUsuario.Should().Be("admin");
+        admin.Email.Should().Be("admin.novo@teste.local");
+        resposta.Usuario.NomeUsuario.Should().Be("admin");
+        resposta.Usuario.Email.Should().Be("admin.novo@teste.local");
+        resposta.Autenticacao.AccessToken.Should().Be("jwt-admin-atualizado");
+        _usuarioRepository.Verify(r => r.AtualizarAsync(admin, default), Times.Once);
+    }
 }

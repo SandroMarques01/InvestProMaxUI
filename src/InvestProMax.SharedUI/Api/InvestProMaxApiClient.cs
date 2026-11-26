@@ -94,6 +94,16 @@ public sealed class InvestProMaxApiClient : IInvestProMaxApiClient
     public async Task AlterarSenhaAsync(AlterarSenhaRequest request, CancellationToken ct = default) =>
         await EnviarSemRespostaAsync(HttpMethod.Post, "api/auth/alterar-senha", request, ct);
 
+    public Task<UsuarioResponse> ObterMinhaContaAsync(CancellationToken ct = default) =>
+        ObterAsync<UsuarioResponse>("api/auth/minha-conta", ct);
+
+    public async Task<AtualizarMinhaContaResponse> AtualizarMinhaContaAsync(AtualizarMinhaContaRequest request, CancellationToken ct = default)
+    {
+        var resposta = await EnviarJsonAsync<AtualizarMinhaContaResponse>(HttpMethod.Put, "api/auth/minha-conta", request, ct);
+        await AplicarSessaoAsync(resposta.Autenticacao);
+        return resposta;
+    }
+
     public Task<UsuarioResponse> CriarUsuarioAsync(CriarUsuarioRequest request, CancellationToken ct = default) =>
         EnviarJsonAsync<UsuarioResponse>(HttpMethod.Post, "api/auth/usuarios", request, ct);
 

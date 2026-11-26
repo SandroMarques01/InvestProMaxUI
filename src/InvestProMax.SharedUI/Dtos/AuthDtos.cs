@@ -42,3 +42,9 @@ public sealed record AutenticacaoResponse(
     DateTime AccessTokenExpiraEmUtc,
     string RefreshToken,
     DateTime RefreshTokenExpiraEmUtc);
+
+public sealed record AtualizarMinhaContaRequest(string Email, string NomeUsuario);
+
+public sealed record AtualizarMinhaContaResponse(
+    UsuarioResponse Usuario,
+    AutenticacaoResponse Autenticacao);

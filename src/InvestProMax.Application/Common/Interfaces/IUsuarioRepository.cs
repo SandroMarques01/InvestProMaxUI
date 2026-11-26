@@ -16,6 +16,8 @@ public interface IUsuarioRepository
     Task AdicionarAsync(Usuario usuario, CancellationToken ct = default);
     Task<bool> ExisteNomeUsuarioAsync(string nomeUsuario, CancellationToken ct = default);
     Task<bool> ExisteEmailAsync(string email, CancellationToken ct = default);
+    Task<bool> ExisteOutroComNomeUsuarioAsync(string nomeUsuario, Guid ignorarUsuarioId, CancellationToken ct = default);
+    Task<bool> ExisteOutroComEmailAsync(string email, Guid ignorarUsuarioId, CancellationToken ct = default);
 
     /// <summary>Usado pelo job diário de faturas (seção 9), que roda para todos os usuários,
     /// não tem HttpContext/JWT e por isso não pode usar IUsuarioLogado.</summary>

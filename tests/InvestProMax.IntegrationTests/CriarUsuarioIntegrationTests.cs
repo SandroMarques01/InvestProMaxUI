@@ -236,4 +236,79 @@ public class CriarUsuarioIntegrationTests : IsolamentoTestBase
         cliente.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", autenticacao!.AccessToken);
         return (usuario, cliente);
     }
+
+    [Fact]
+    public async Task Usuario_autenticado_pode_consultar_e_atualizar_email_e_login_em_minha_conta()
+    {
+        var (_, cliente) = await CriarUsuarioAutenticadoAsync("usuario.conta");
+
+        var getInicial = await cliente.GetAsync("/api/auth/minha-conta");
+        getInicial.StatusCode.Should().Be(HttpStatusCode.OK);
+        var dadosIniciais = await getInicial.Content.ReadFromJsonAsync<UsuarioResponse>();
+        dadosIniciais!.NomeUsuario.Should().Be("usuario.conta");
+        dadosIniciais.Email.Should().Be("usuario.conta@teste.local");
+
+        var putResp = await cliente.PutAsJsonAsync(
+            "/api/auth/minha-conta",
+            new AtualizarMinhaContaRequest("Usuario.Novo@Teste.Local", "usuario.novo"));
+
+        putResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var atualizado = await putResp.Content.ReadFromJsonAsync<AtualizarMinhaContaResponse>();
+        atualizado!.Usuario.NomeUsuario.Should().Be("usuario.novo");
+        atualizado.Usuario.Email.Should().Be("usuario.novo@teste.local");
+        atualizado.Autenticacao.AccessToken.Should().NotBeNullOrWhiteSpace();
+
+        // Novo token reflete os dados atualizados
+        var clienteAtualizado = Fabrica.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
+        clienteAtualizado.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", atualizado.Autenticacao.AccessToken);
+        var getAtualizado = await clienteAtualizado.GetFromJsonAsync<UsuarioResponse>("/api/auth/minha-conta");
+        getAtualizado!.NomeUsuario.Should().Be("usuario.novo");
+        getAtualizado.Email.Should().Be("usuario.novo@teste.local");
+
+        // Login antigo não funciona mais; novo login e novo e-mail funcionam
+        var clienteAnonimo = Fabrica.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
+
+        var loginAntigo = await clienteAnonimo.PostAsJsonAsync(
+            "/api/auth/login", new LoginRequest("usuario.conta", "Senha@Teste123"));
+        loginAntigo.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        var loginPorNovoUsuario = await clienteAnonimo.PostAsJsonAsync(
+            "/api/auth/login", new LoginRequest("usuario.novo", "Senha@Teste123"));
+        loginPorNovoUsuario.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var loginPorNovoEmail = await clienteAnonimo.PostAsJsonAsync(
+            "/api/auth/login", new LoginRequest("USUARIO.NOVO@teste.local", "Senha@Teste123"));
+        loginPorNovoEmail.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task AtualizarMinhaConta_rejeita_conflito_de_email_ou_login_e_bloqueia_troca_de_login_do_admin()
+    {
+        var (_, clienteA) = await CriarUsuarioAutenticadoAsync("conta.alfa");
+        await CriarUsuarioAutenticadoAsync("conta.beta");
+        var (_, clienteAdmin) = await CriarUsuarioAutenticadoAsync("admin");
+
+        var conflitoEmail = await clienteA.PutAsJsonAsync(
+            "/api/auth/minha-conta",
+            new AtualizarMinhaContaRequest("conta.beta@teste.local", "conta.alfa"));
+        conflitoEmail.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+
+        var conflitoLogin = await clienteA.PutAsJsonAsync(
+            "/api/auth/minha-conta",
+            new AtualizarMinhaContaRequest("conta.alfa@teste.local", "CONTA.BETA"));
+        conflitoLogin.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+
+        var adminTrocaLogin = await clienteAdmin.PutAsJsonAsync(
+            "/api/auth/minha-conta",
+            new AtualizarMinhaContaRequest("admin@teste.local", "admin.renomed"));
+        adminTrocaLogin.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+
+        var adminTrocaEmail = await clienteAdmin.PutAsJsonAsync(
+            "/api/auth/minha-conta",
+            new AtualizarMinhaContaRequest("admin.atualizado@teste.local", "admin"));
+        adminTrocaEmail.StatusCode.Should().Be(HttpStatusCode.OK);
+        var adminAtualizado = await adminTrocaEmail.Content.ReadFromJsonAsync<AtualizarMinhaContaResponse>();
+        adminAtualizado!.Usuario.NomeUsuario.Should().Be("admin");
+        adminAtualizado.Usuario.Email.Should().Be("admin.atualizado@teste.local");
+    }
 }

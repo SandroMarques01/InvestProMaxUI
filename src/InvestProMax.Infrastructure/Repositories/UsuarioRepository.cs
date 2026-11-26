@@ -80,6 +80,18 @@ public class UsuarioRepository : IUsuarioRepository
         return _db.Usuarios.AnyAsync(u => u.Email.ToLower() == normalizado, ct);
     }
 
+    public Task<bool> ExisteOutroComNomeUsuarioAsync(string nomeUsuario, Guid ignorarUsuarioId, CancellationToken ct = default)
+    {
+        var normalizado = nomeUsuario.Trim().ToLowerInvariant();
+        return _db.Usuarios.AnyAsync(u => u.Id != ignorarUsuarioId && u.NomeUsuario.ToLower() == normalizado, ct);
+    }
+
+    public Task<bool> ExisteOutroComEmailAsync(string email, Guid ignorarUsuarioId, CancellationToken ct = default)
+    {
+        var normalizado = email.Trim().ToLowerInvariant();
+        return _db.Usuarios.AnyAsync(u => u.Id != ignorarUsuarioId && u.Email.ToLower() == normalizado, ct);
+    }
+
     public async Task<IReadOnlyList<Guid>> ListarIdsAtivosAsync(CancellationToken ct = default) =>
         await _db.Usuarios
             .Where(u => u.Ativo && u.StatusCadastro == StatusCadastroUsuario.Aprovado)

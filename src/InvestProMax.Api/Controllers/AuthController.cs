@@ -34,6 +34,7 @@ public class AuthController : ControllerBase
     private readonly IValidator<CriarUsuarioRequest> _criarUsuarioValidator;
     private readonly IValidator<RegistrarUsuarioRequest> _registrarUsuarioValidator;
     private readonly IValidator<TrocarCodigoGoogleRequest> _trocarCodigoGoogleValidator;
+    private readonly IValidator<AtualizarMinhaContaRequest> _atualizarMinhaContaValidator;
 
     public AuthController(
         IAuthService authService,
@@ -49,7 +50,8 @@ public class AuthController : ControllerBase
         IValidator<AlterarSenhaRequest> alterarSenhaValidator,
         IValidator<CriarUsuarioRequest> criarUsuarioValidator,
         IValidator<RegistrarUsuarioRequest> registrarUsuarioValidator,
-        IValidator<TrocarCodigoGoogleRequest> trocarCodigoGoogleValidator)
+        IValidator<TrocarCodigoGoogleRequest> trocarCodigoGoogleValidator,
+        IValidator<AtualizarMinhaContaRequest> atualizarMinhaContaValidator)
     {
         _authService = authService;
         _usuarioLogado = usuarioLogado;
@@ -65,6 +67,7 @@ public class AuthController : ControllerBase
         _criarUsuarioValidator = criarUsuarioValidator;
         _registrarUsuarioValidator = registrarUsuarioValidator;
         _trocarCodigoGoogleValidator = trocarCodigoGoogleValidator;
+        _atualizarMinhaContaValidator = atualizarMinhaContaValidator;
     }
 
     [HttpGet("config-publica")]
@@ -189,6 +192,29 @@ public class AuthController : ControllerBase
     {
         await _refreshValidator.ValidateAndThrowAsync(request, ct);
         var resposta = await _authService.RefreshAsync(request, ct);
+        return Ok(resposta);
+    }
+
+    /// <summary>Retorna os dados da conta do usuário autenticado.</summary>
+    [HttpGet("minha-conta")]
+    [Authorize]
+    [ProducesResponseType(typeof(UsuarioResponse), StatusCodes.Status200OK)]
+    public async Task<ActionResult<UsuarioResponse>> ObterMinhaConta(CancellationToken ct)
+    {
+        var usuario = await _authService.ObterMinhaContaAsync(_usuarioLogado.UsuarioId, ct);
+        return Ok(usuario);
+    }
+
+    /// <summary>Atualiza e-mail e login do usuário autenticado e reemite a sessão JWT.</summary>
+    [HttpPut("minha-conta")]
+    [Authorize]
+    [ProducesResponseType(typeof(AtualizarMinhaContaResponse), StatusCodes.Status200OK)]
+    public async Task<ActionResult<AtualizarMinhaContaResponse>> AtualizarMinhaConta(
+        AtualizarMinhaContaRequest request,
+        CancellationToken ct)
+    {
+        await _atualizarMinhaContaValidator.ValidateAndThrowAsync(request, ct);
+        var resposta = await _authService.AtualizarMinhaContaAsync(_usuarioLogado.UsuarioId, request, ct);
         return Ok(resposta);
     }
 

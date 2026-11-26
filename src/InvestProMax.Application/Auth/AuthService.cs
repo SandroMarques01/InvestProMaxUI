@@ -111,6 +111,56 @@ public sealed class AuthService : IAuthService
         await _usuarioRepository.AtualizarAsync(usuario, ct);
     }
 
+    public async Task<UsuarioResponse> ObterMinhaContaAsync(Guid usuarioId, CancellationToken ct = default)
+    {
+        var usuario = await _usuarioRepository.ObterPorIdAsync(usuarioId, ct);
+        if (usuario is null)
+        {
+            throw new NaoAutorizadoException();
+        }
+
+        return ParaUsuarioResponse(usuario);
+    }
+
+    public async Task<AtualizarMinhaContaResponse> AtualizarMinhaContaAsync(Guid usuarioId, AtualizarMinhaContaRequest request, CancellationToken ct = default)
+    {
+        var usuario = await _usuarioRepository.ObterPorIdAsync(usuarioId, ct);
+        if (usuario is null)
+        {
+            throw new NaoAutorizadoException();
+        }
+
+        var novoNomeUsuario = request.NomeUsuario.Trim();
+        var novoEmail = request.Email.Trim().ToLowerInvariant();
+        var ehAdmin = string.Equals(usuario.NomeUsuario, "admin", StringComparison.OrdinalIgnoreCase);
+
+        if (ehAdmin && !string.Equals(novoNomeUsuario, usuario.NomeUsuario, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new RegraDeNegocioException("O login do usuário administrador não pode ser alterado.");
+        }
+
+        if (!ehAdmin && await _usuarioRepository.ExisteOutroComNomeUsuarioAsync(novoNomeUsuario, usuario.Id, ct))
+        {
+            throw new RegraDeNegocioException("Nome de usuário já está em uso.");
+        }
+
+        if (await _usuarioRepository.ExisteOutroComEmailAsync(novoEmail, usuario.Id, ct))
+        {
+            throw new RegraDeNegocioException("E-mail já está em uso.");
+        }
+
+        if (!ehAdmin)
+        {
+            usuario.NomeUsuario = novoNomeUsuario;
+        }
+
+        usuario.Email = novoEmail;
+        await _usuarioRepository.AtualizarAsync(usuario, ct);
+
+        var autenticacao = await EmitirParDeTokensAsync(usuario, ct);
+        return new AtualizarMinhaContaResponse(ParaUsuarioResponse(usuario), autenticacao);
+    }
+
     public async Task<UsuarioResponse> CriarUsuarioAsync(CriarUsuarioRequest request, CancellationToken ct = default)
     {
         if (await _usuarioRepository.ExisteNomeUsuarioAsync(request.NomeUsuario, ct))

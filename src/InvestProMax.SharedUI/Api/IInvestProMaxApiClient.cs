@@ -20,6 +20,8 @@ public interface IInvestProMaxApiClient
     Task<UsuarioResponse> AprovarUsuarioAsync(Guid id, CancellationToken ct = default);
     Task<UsuarioResponse> RejeitarUsuarioAsync(Guid id, CancellationToken ct = default);
     Task<UsuarioResponse> CriarUsuarioAsync(CriarUsuarioRequest request, CancellationToken ct = default);
+    Task<UsuarioResponse> ObterMinhaContaAsync(CancellationToken ct = default);
+    Task<AtualizarMinhaContaResponse> AtualizarMinhaContaAsync(AtualizarMinhaContaRequest request, CancellationToken ct = default);
     Task AlterarSenhaAsync(AlterarSenhaRequest request, CancellationToken ct = default);
     Task LogoutAsync(CancellationToken ct = default);
 
