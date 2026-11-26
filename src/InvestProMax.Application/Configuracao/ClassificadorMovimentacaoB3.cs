@@ -54,19 +54,19 @@ public static class ClassificadorMovimentacaoB3
     {
         var chave = movimentacao.Trim();
 
-        return chave switch
+        return chave.ToUpperInvariant() switch
         {
-            "Transferência - Liquidação" => new ClassificacaoB3(TipoRegistroImportado.Transacao),
-            "Solicitação de Subscrição" => new ClassificacaoB3(TipoRegistroImportado.Transacao, TipoTransacao: TipoTransacaoEnum.Compra),
-            "Bonificação em Ativos" => new ClassificacaoB3(TipoRegistroImportado.Transacao, TipoTransacao: TipoTransacaoEnum.Compra, ValorUnitarioZerado: true),
-            "Desdobro" => new ClassificacaoB3(TipoRegistroImportado.EventoPapel, TipoEventoPapel: InvestProMax.Application.Papeis.TipoEventoPapel.Desdobramento),
-            "Grupamento" => new ClassificacaoB3(TipoRegistroImportado.EventoPapel, TipoEventoPapel: InvestProMax.Application.Papeis.TipoEventoPapel.Grupamento),
-            "Leilão de Fração" => new ClassificacaoB3(TipoRegistroImportado.Transacao, TipoTransacao: TipoTransacaoEnum.Venda),
-            "Dividendo" => new ClassificacaoB3(TipoRegistroImportado.Dividendo, TipoDividendo: TipoDividendoEnum.Dividendo),
-            "Juros Sobre Capital Próprio" or "JSCP" => new ClassificacaoB3(TipoRegistroImportado.Dividendo, TipoDividendo: TipoDividendoEnum.JSCP),
-            "Rendimento" => new ClassificacaoB3(TipoRegistroImportado.Dividendo, TipoDividendo: TipoDividendoEnum.Rendimento),
-            "Empréstimo" => new ClassificacaoB3(TipoRegistroImportado.Dividendo, TipoDividendo: TipoDividendoEnum.Aluguel),
-            "Restituição de Capital" => new ClassificacaoB3(TipoRegistroImportado.Dividendo, TipoDividendo: TipoDividendoEnum.Outro),
+            "TRANSFERÊNCIA - LIQUIDAÇÃO" => new ClassificacaoB3(TipoRegistroImportado.Transacao),
+            "SOLICITAÇÃO DE SUBSCRIÇÃO" => new ClassificacaoB3(TipoRegistroImportado.Transacao, TipoTransacao: TipoTransacaoEnum.Compra),
+            "BONIFICAÇÃO EM ATIVOS" => new ClassificacaoB3(TipoRegistroImportado.Transacao, TipoTransacao: TipoTransacaoEnum.Compra, ValorUnitarioZerado: true),
+            "DESDOBRO" => new ClassificacaoB3(TipoRegistroImportado.EventoPapel, TipoEventoPapel: InvestProMax.Application.Papeis.TipoEventoPapel.Desdobramento),
+            "GRUPAMENTO" => new ClassificacaoB3(TipoRegistroImportado.EventoPapel, TipoEventoPapel: InvestProMax.Application.Papeis.TipoEventoPapel.Grupamento),
+            "LEILÃO DE FRAÇÃO" => new ClassificacaoB3(TipoRegistroImportado.Transacao, TipoTransacao: TipoTransacaoEnum.Venda),
+            "DIVIDENDO" => new ClassificacaoB3(TipoRegistroImportado.Dividendo, TipoDividendo: TipoDividendoEnum.Dividendo),
+            "JUROS SOBRE CAPITAL PRÓPRIO" or "JUROS SOBRE CAPITAL PROPRIO" or "JSCP" => new ClassificacaoB3(TipoRegistroImportado.Dividendo, TipoDividendo: TipoDividendoEnum.JSCP),
+            "RENDIMENTO" => new ClassificacaoB3(TipoRegistroImportado.Dividendo, TipoDividendo: TipoDividendoEnum.Rendimento),
+            "EMPRÉSTIMO" => new ClassificacaoB3(TipoRegistroImportado.Dividendo, TipoDividendo: TipoDividendoEnum.Aluguel),
+            "RESTITUIÇÃO DE CAPITAL" => new ClassificacaoB3(TipoRegistroImportado.Dividendo, TipoDividendo: TipoDividendoEnum.Outro),
             _ => new ClassificacaoB3(TipoRegistroImportado.Ignorar)
         };
     }

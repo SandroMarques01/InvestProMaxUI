@@ -162,6 +162,73 @@ public class ValidacaoPlanilhasReaisTests : IClassFixture<CustomWebApplicationFa
         }
     }
 
+    [Fact]
+    public async Task Importar_ProventosAReceberReal_e_MovimentacaoFutura_DeduplicaContraBancoReal()
+    {
+        const string arquivoProventos = @"C:\MinhasFinancas\excel\proventos-a-receber-2026-11-25.xlsx";
+        if (!File.Exists(arquivoProventos))
+        {
+            return;
+        }
+
+        using var scope = _factory.Services.CreateScope();
+        var sp = scope.ServiceProvider;
+        var usuarioId = Guid.NewGuid();
+
+        var usuarioLogadoMock = new MockUsuarioLogado(usuarioId);
+        var importacaoService = new ImportacaoB3Service(
+            sp.GetRequiredService<IExtratoB3Reader>(),
+            sp.GetRequiredService<IPapelRepository>(),
+            sp.GetRequiredService<ITransacaoRepository>(),
+            sp.GetRequiredService<IDividendoRepository>(),
+            sp.GetRequiredService<IMovimentoAluguelRepository>(),
+            usuarioLogadoMock);
+
+        ImportarB3Response respProventos;
+        await using (var stream = File.OpenRead(arquivoProventos))
+        {
+            respProventos = await importacaoService.ImportarAsync(stream);
+        }
+
+        // Dos 13 lançamentos de proventos-a-receber-2026-11-25.xlsx:
+        // 5 BDRs + 1 ETF/Internacional + 6 Reembolsos = 12 ignorados; apenas ALUP11 (UNIT, qtd 55, R$ 11,55) importado.
+        respProventos.DividendosCriados.Should().Be(1);
+        respProventos.LinhasIgnoradasNaoReconhecidas.Should().Be(12);
+        respProventos.PapeisCriados.Should().Be(1);
+
+        var papeis = await sp.GetRequiredService<IPapelRepository>().ListarTodosDoUsuarioAsync(usuarioId);
+        var alup = papeis.Should().ContainSingle(p => p.Codigo == "ALUP11").Subject;
+        alup.TipoPapel.Should().Be(TipoPapel.Acao);
+
+        // Simula uma futura importação de extrato de Movimentação B3 trazendo esse dividendo de ALUP11 pago
+        using var wbMov = new ClosedXML.Excel.XLWorkbook();
+        var ws = wbMov.AddWorksheet("Movimentação");
+        ws.Cell(1, 1).Value = "Entrada/Saída";
+        ws.Cell(1, 2).Value = "Data";
+        ws.Cell(1, 3).Value = "Movimentação";
+        ws.Cell(1, 4).Value = "Produto";
+        ws.Cell(1, 5).Value = "Quantidade";
+        ws.Cell(1, 6).Value = "Preço unitário";
+        ws.Cell(1, 7).Value = "Valor da Operação";
+
+        ws.Cell(2, 1).Value = "Credito";
+        ws.Cell(2, 2).Value = "04/01/2027";
+        ws.Cell(2, 3).Value = "Dividendo";
+        ws.Cell(2, 4).Value = "ALUP11 - ALUPAR INVESTIMENTO S.A.";
+        ws.Cell(2, 5).Value = 55;
+        ws.Cell(2, 6).Value = "0,21";
+        ws.Cell(2, 7).Value = "11,55";
+
+        using var movStream = new MemoryStream();
+        wbMov.SaveAs(movStream);
+        movStream.Position = 0;
+
+        var respMovFutura = await importacaoService.ImportarAsync(movStream);
+
+        respMovFutura.DividendosCriados.Should().Be(0);
+        respMovFutura.LinhasIgnoradasDuplicadas.Should().Be(1);
+    }
+
     private sealed class MockUsuarioLogado : IUsuarioLogado
     {
         public MockUsuarioLogado(Guid usuarioId) => UsuarioId = usuarioId;

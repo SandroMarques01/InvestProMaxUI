@@ -31,17 +31,34 @@ internal static class LeitorDePlanilha
     public static int? ColunaOpcional(Dictionary<string, int> colunas, string nome) =>
         colunas.TryGetValue(nome, out var indice) ? indice : null;
 
-    public static DateOnly LerData(IXLCell celula, CultureInfo cultura)
+    public static DateOnly LerData(IXLCell celula, CultureInfo cultura) =>
+        TentarLerData(celula, cultura, out var data)
+            ? data
+            : throw new InvalidDataException($"Data inválida na célula {celula.Address}: '{celula.GetString().Trim()}'.");
+
+    public static bool TentarLerData(IXLCell celula, CultureInfo cultura, out DateOnly data)
     {
+        if (celula.IsEmpty())
+        {
+            data = default;
+            return false;
+        }
+
         if (celula.DataType == XLDataType.DateTime)
         {
-            return DateOnly.FromDateTime(celula.GetDateTime());
+            data = DateOnly.FromDateTime(celula.GetDateTime());
+            return true;
         }
 
         var texto = celula.GetString().Trim();
-        return DateOnly.TryParse(texto, cultura, DateTimeStyles.None, out var data)
-            ? data
-            : DateOnly.Parse(texto, CultureInfo.InvariantCulture);
+        if (texto.Length == 0 || texto == "-" || texto == "—" || texto == "–" || texto == "--")
+        {
+            data = default;
+            return false;
+        }
+
+        return DateOnly.TryParse(texto, cultura, DateTimeStyles.None, out data)
+            || DateOnly.TryParse(texto, CultureInfo.InvariantCulture, DateTimeStyles.None, out data);
     }
 
     public static decimal LerDecimal(IXLCell celula, CultureInfo cultura) =>

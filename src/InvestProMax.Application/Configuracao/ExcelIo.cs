@@ -16,7 +16,9 @@ public sealed record LinhaExtratoB3(
     string Produto,
     decimal Quantidade,
     decimal? PrecoUnitario,
-    decimal ValorOperacao);
+    decimal ValorOperacao,
+    bool OrigemProventosAReceber = false,
+    string? TipoAtivoPlanilha = null);
 
 public interface IExtratoB3Reader
 {

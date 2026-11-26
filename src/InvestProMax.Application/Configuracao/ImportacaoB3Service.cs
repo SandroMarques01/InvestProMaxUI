@@ -88,7 +88,22 @@ public sealed class ImportacaoB3Service : IImportacaoB3Service
                 continue;
             }
 
+            var (codigo, nome) = InferenciaPapel.SepararProduto(linha.Produto);
+
+            if (linha.OrigemProventosAReceber
+                && (classificacao.Tipo != TipoRegistroImportado.Dividendo
+                    || linha.Quantidade <= 0
+                    || EhBdrOuEtfNaPlanilha(linha, codigo, nome)))
+            {
+                naoReconhecidas++;
+                continue;
+            }
+
             var hash = HashDeLinhaImportada.CalcularParaLinhaB3(linha);
+            var hashCanonicoDividendo = classificacao.Tipo == TipoRegistroImportado.Dividendo
+                ? HashDeLinhaImportada.CalcularChaveCanonicaDividendo(
+                    codigo, linha.Data, classificacao.TipoDividendo!.Value, linha.Quantidade, linha.ValorOperacao)
+                : null;
             var ehTransferenciaLiquidacao = classificacao.Tipo == TipoRegistroImportado.Transacao
                 && linha.Movimentacao.Trim() == TransferenciaLiquidacao;
 
@@ -96,7 +111,7 @@ public sealed class ImportacaoB3Service : IImportacaoB3Service
             {
                 var jaImportada = classificacao.Tipo == TipoRegistroImportado.Transacao
                     ? hashesTransacao.Contains(hash) || (ehTransferenciaLiquidacao && hashesAluguel.Contains(hash))
-                    : hashesDividendo.Contains(hash);
+                    : hashesDividendo.Contains(hash) || (hashCanonicoDividendo is not null && hashesDividendo.Contains(hashCanonicoDividendo));
                 if (jaImportada)
                 {
                     duplicadas++;
@@ -104,7 +119,6 @@ public sealed class ImportacaoB3Service : IImportacaoB3Service
                 }
             }
 
-            var (codigo, nome) = InferenciaPapel.SepararProduto(linha.Produto);
             if (!papeisPorCodigo.TryGetValue(codigo, out var papel))
             {
                 papel = await _papelRepository.ObterPorCodigoAsync(usuarioId, codigo, ct);
@@ -115,7 +129,7 @@ public sealed class ImportacaoB3Service : IImportacaoB3Service
                         UsuarioId = usuarioId,
                         Codigo = codigo,
                         Nome = nome,
-                        TipoPapel = InferenciaPapel.InferirTipo(codigo),
+                        TipoPapel = InferirTipoComPlanilha(codigo, linha.TipoAtivoPlanilha),
                         Ativo = true
                     };
                     await _papelRepository.AdicionarAsync(papel, ct);
@@ -123,6 +137,13 @@ public sealed class ImportacaoB3Service : IImportacaoB3Service
                 }
                 papeisPorCodigo[codigo] = papel;
                 emAluguelPorCodigo[codigo] = CalculadoraAluguel.QuantidadeEmAluguel(papel.MovimentosAluguel);
+            }
+
+            if (linha.OrigemProventosAReceber
+                && (papel.TipoPapel == TipoPapel.BDR || papel.TipoPapel == TipoPapel.ETF))
+            {
+                naoReconhecidas++;
+                continue;
             }
 
             if (classificacao.Tipo == TipoRegistroImportado.EventoPapel)
@@ -358,6 +379,11 @@ public sealed class ImportacaoB3Service : IImportacaoB3Service
             else
             {
                 hashesDividendo.Add(hash);
+                if (hashCanonicoDividendo is not null)
+                {
+                    hashesDividendo.Add(hashCanonicoDividendo);
+                }
+
                 var dividendo = new Dividendo
                 {
                     PapelId = papel.Id,
@@ -428,6 +454,54 @@ public sealed class ImportacaoB3Service : IImportacaoB3Service
                 novosMovimentosAluguel.Clear();
             }
         }
+    }
+
+    private static bool EhBdrOuEtfNaPlanilha(LinhaExtratoB3 linha, string codigo, string nome)
+    {
+        var tipoPlanilha = linha.TipoAtivoPlanilha?.Trim();
+        if (!string.IsNullOrEmpty(tipoPlanilha)
+            && (tipoPlanilha.Equals("BDR", StringComparison.OrdinalIgnoreCase)
+                || tipoPlanilha.Equals("ETF", StringComparison.OrdinalIgnoreCase)
+                || tipoPlanilha.Equals("Internacional", StringComparison.OrdinalIgnoreCase)
+                || tipoPlanilha.Equals("Fundo de Índice", StringComparison.OrdinalIgnoreCase)
+                || tipoPlanilha.Equals("Fundo de Indice", StringComparison.OrdinalIgnoreCase)))
+        {
+            return true;
+        }
+
+        if (nome.Contains("FUNDO DE ÍNDICE", StringComparison.OrdinalIgnoreCase)
+            || nome.Contains("FUNDO DE INDICE", StringComparison.OrdinalIgnoreCase)
+            || nome.Contains("ETF", StringComparison.OrdinalIgnoreCase)
+            || linha.Produto.Contains("ETF", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (InferenciaPapel.InferirTipo(codigo) is TipoPapel.BDR or TipoPapel.ETF)
+        {
+            return true;
+        }
+
+        var codigoNormalizado = codigo.Trim().ToUpperInvariant();
+        return codigoNormalizado.EndsWith("32", StringComparison.Ordinal)
+            || codigoNormalizado.EndsWith("33", StringComparison.Ordinal)
+            || codigoNormalizado.EndsWith("34", StringComparison.Ordinal)
+            || codigoNormalizado.EndsWith("35", StringComparison.Ordinal)
+            || codigoNormalizado.EndsWith("39", StringComparison.Ordinal);
+    }
+
+    private static TipoPapel InferirTipoComPlanilha(string codigo, string? tipoAtivoPlanilha)
+    {
+        var tipo = tipoAtivoPlanilha?.Trim();
+        if (!string.IsNullOrEmpty(tipo)
+            && (tipo.Equals("UNIT", StringComparison.OrdinalIgnoreCase)
+                || tipo.Equals("ON", StringComparison.OrdinalIgnoreCase)
+                || tipo.Equals("PN", StringComparison.OrdinalIgnoreCase)))
+        {
+            return TipoPapel.Acao;
+        }
+
+        return InferenciaPapel.InferirTipo(codigo);
     }
 
     private static MovimentoAluguel NovoMovimento(

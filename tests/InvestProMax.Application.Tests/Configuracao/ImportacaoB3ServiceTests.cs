@@ -464,4 +464,97 @@ public class ImportacaoB3ServiceTests
         resposta.Transacoes[1].TipoTransacao.Should().Be(TipoTransacao.Venda);
         resposta.Transacoes[1].Quantidade.Should().Be(50m);
     }
+
+    [Fact]
+    public async Task Importar_ProventosAReceber_ignora_BDR_ETF_e_reembolso_e_importa_apenas_dividendos_validos()
+    {
+        var linhas = new List<LinhaExtratoB3>
+        {
+            new("Credito", new DateOnly(2026, 11, 26), "Reembolso - JUROS SOBRE CAPITAL PRÓPRIO",
+                "TAEE11 - TRANSMISSORA ALIANÇA DE ENERGIA ELÉTRICA S.A.", 0m, 0.36m, 11.86m,
+                OrigemProventosAReceber: true, TipoAtivoPlanilha: "UNIT"),
+            new("Credito", new DateOnly(2026, 12, 8), "RENDIMENTO",
+                "SPYI11 - BUENA VISTA I FUNDO DE ÍNDICE", 24m, 1.11m, 26.68m,
+                OrigemProventosAReceber: true, TipoAtivoPlanilha: "Internacional"),
+            new("Credito", new DateOnly(2026, 12, 11), "DIVIDENDO",
+                "PFIZ34 - PFIZER INC.", 7m, 0.36m, 2.52m,
+                OrigemProventosAReceber: true, TipoAtivoPlanilha: "BDR"),
+            new("Credito", new DateOnly(2027, 1, 4), "DIVIDENDO",
+                "ALUP11 - ALUPAR INVESTIMENTOS S/A", 55m, 0.21m, 11.55m,
+                OrigemProventosAReceber: true, TipoAtivoPlanilha: "UNIT")
+        };
+        _reader.Setup(r => r.Ler(It.IsAny<Stream>())).Returns(linhas);
+        _papelRepository.Setup(r => r.ObterPorCodigoAsync(_usuarioId, It.IsAny<string>(), default)).ReturnsAsync((Papel?)null);
+
+        List<Papel> papeisCriados = [];
+        _papelRepository.Setup(r => r.AdicionarAsync(It.IsAny<Papel>(), default))
+            .Callback<Papel, CancellationToken>((p, _) => papeisCriados.Add(p))
+            .Returns(Task.CompletedTask);
+
+        List<Dividendo>? dividendosCriados = null;
+        _dividendoRepository.Setup(r => r.AdicionarEmLoteAsync(It.IsAny<IEnumerable<Dividendo>>(), default))
+            .Callback<IEnumerable<Dividendo>, CancellationToken>((d, _) => dividendosCriados = d.ToList())
+            .Returns(Task.CompletedTask);
+
+        var resposta = await _sut.ImportarAsync(new MemoryStream());
+
+        resposta.PapeisCriados.Should().Be(1);
+        resposta.DividendosCriados.Should().Be(1);
+        resposta.LinhasIgnoradasNaoReconhecidas.Should().Be(3);
+
+        papeisCriados.Should().ContainSingle(p => p.Codigo == "ALUP11" && p.TipoPapel == TipoPapel.Acao);
+        dividendosCriados.Should().ContainSingle();
+        dividendosCriados![0].TipoDividendo.Should().Be(TipoDividendo.Dividendo);
+        dividendosCriados[0].Quantidade.Should().Be(55m);
+        dividendosCriados[0].ValorRecebido.Should().Be(11.55m);
+        dividendosCriados[0].Data.Should().Be(new DateOnly(2027, 1, 4));
+    }
+
+    [Fact]
+    public async Task Importar_ProventosAReceber_ignora_ETF_cadastrado_como_ETF_no_banco()
+    {
+        var etf = new Papel { UsuarioId = _usuarioId, Codigo = "BOVA11", Nome = "ISHARES IBOVESPA", TipoPapel = TipoPapel.ETF, Ativo = true };
+        _papelRepository.Setup(r => r.ObterPorCodigoAsync(_usuarioId, "BOVA11", default)).ReturnsAsync(etf);
+
+        _reader.Setup(r => r.Ler(It.IsAny<Stream>())).Returns(new List<LinhaExtratoB3>
+        {
+            new("Credito", new DateOnly(2026, 12, 10), "RENDIMENTO",
+                "BOVA11 - ISHARES IBOVESPA", 10m, 1.00m, 10.00m,
+                OrigemProventosAReceber: true, TipoAtivoPlanilha: "Cotas")
+        });
+
+        var resposta = await _sut.ImportarAsync(new MemoryStream());
+
+        resposta.DividendosCriados.Should().Be(0);
+        resposta.LinhasIgnoradasNaoReconhecidas.Should().Be(1);
+        _dividendoRepository.Verify(r => r.AdicionarEmLoteAsync(It.IsAny<IEnumerable<Dividendo>>(), default), Times.Never);
+    }
+
+    [Fact]
+    public async Task Importar_Movimentacao_B3_futura_nao_duplica_dividendo_importado_por_ProventosAReceber()
+    {
+        var data = new DateOnly(2027, 1, 4);
+        var linhaProventoAReceber = new LinhaExtratoB3(
+            "Credito", data, "DIVIDENDO", "ALUP11 - ALUPAR INVESTIMENTOS S/A", 55m, 0.21m, 11.55m,
+            OrigemProventosAReceber: true, TipoAtivoPlanilha: "UNIT");
+
+        var linhaMovimentacaoFutura = new LinhaExtratoB3(
+            "Credito", data, "Dividendo", "ALUP11 - ALUPAR INVESTIMENTO S.A.", 55m, 0.2104m, 11.55m,
+            OrigemProventosAReceber: false);
+
+        var hashProventoAReceber = HashDeLinhaImportada.CalcularParaLinhaB3(linhaProventoAReceber);
+        var hashCanonico = HashDeLinhaImportada.CalcularChaveCanonicaDividendo(
+            "ALUP11", data, TipoDividendo.Dividendo, 55.000000m, 11.550000m);
+
+        _dividendoRepository.Setup(r => r.ListarHashesImportadosAsync(_usuarioId, default))
+            .ReturnsAsync(new HashSet<string> { hashProventoAReceber, hashCanonico });
+
+        _reader.Setup(r => r.Ler(It.IsAny<Stream>())).Returns(new List<LinhaExtratoB3> { linhaMovimentacaoFutura });
+
+        var resposta = await _sut.ImportarAsync(new MemoryStream());
+
+        resposta.DividendosCriados.Should().Be(0);
+        resposta.LinhasIgnoradasDuplicadas.Should().Be(1);
+        _dividendoRepository.Verify(r => r.AdicionarEmLoteAsync(It.IsAny<IEnumerable<Dividendo>>(), default), Times.Never);
+    }
 }

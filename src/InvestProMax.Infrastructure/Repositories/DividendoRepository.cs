@@ -1,3 +1,4 @@
+using InvestProMax.Application.Configuracao;
 using InvestProMax.Application.Dividendos;
 using InvestProMax.Domain.Entidades;
 using InvestProMax.Infrastructure.Persistence;
@@ -75,12 +76,35 @@ public class DividendoRepository : IDividendoRepository
         await _db.SaveChangesAsync(ct);
     }
 
-    public async Task<HashSet<string>> ListarHashesImportadosAsync(Guid usuarioId, CancellationToken ct = default) =>
-        (await _db.Dividendos
-            .Where(d => d.Papel!.UsuarioId == usuarioId && d.OrigemImportacaoHash != null)
-            .Select(d => d.OrigemImportacaoHash!)
-            .ToListAsync(ct))
-        .ToHashSet();
+    public async Task<HashSet<string>> ListarHashesImportadosAsync(Guid usuarioId, CancellationToken ct = default)
+    {
+        var registros = await _db.Dividendos
+            .Where(d => d.Papel!.UsuarioId == usuarioId)
+            .Select(d => new
+            {
+                d.OrigemImportacaoHash,
+                Codigo = d.Papel!.Codigo,
+                d.Data,
+                d.TipoDividendo,
+                d.Quantidade,
+                d.ValorRecebido
+            })
+            .ToListAsync(ct);
+
+        var hashes = new HashSet<string>(registros.Count * 2);
+        foreach (var r in registros)
+        {
+            if (!string.IsNullOrWhiteSpace(r.OrigemImportacaoHash))
+            {
+                hashes.Add(r.OrigemImportacaoHash);
+            }
+
+            hashes.Add(HashDeLinhaImportada.CalcularChaveCanonicaDividendo(
+                r.Codigo, r.Data, r.TipoDividendo, r.Quantidade, r.ValorRecebido));
+        }
+
+        return hashes;
+    }
 
     public async Task<IReadOnlyList<Dividendo>> ListarTodosDoUsuarioAsync(Guid usuarioId, CancellationToken ct = default) =>
         await _db.Dividendos.Where(d => d.Papel!.UsuarioId == usuarioId).ToListAsync(ct);
