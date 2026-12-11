@@ -105,4 +105,11 @@ public interface IInvestProMaxApiClient
     Task<DashboardResponse> ObterDashboardAsync(CancellationToken ct = default);
     Task<DashboardLayoutDto> ObterDashboardLayoutAsync(CancellationToken ct = default);
     Task<DashboardLayoutDto> SalvarDashboardLayoutAsync(DashboardLayoutDto layout, CancellationToken ct = default);
+
+    // Open Finance
+    Task<ResumoOpenFinanceResponse> ObterResumoOpenFinanceAsync(CancellationToken ct = default);
+    Task<ConnectTokenResponse> CriarConnectTokenOpenFinanceAsync(ConnectTokenRequest? request = null, CancellationToken ct = default);
+    Task<ConexaoOpenFinanceResponse> RegistrarConexaoOpenFinanceAsync(RegistrarConexaoOpenFinanceRequest request, CancellationToken ct = default);
+    Task<ConexaoOpenFinanceResponse> AtualizarApelidoConexaoOpenFinanceAsync(Guid id, AtualizarApelidoConexaoRequest request, CancellationToken ct = default);
+    Task RemoverConexaoOpenFinanceAsync(Guid id, bool revogarNaPluggy = false, CancellationToken ct = default);
 }

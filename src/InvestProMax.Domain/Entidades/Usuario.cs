@@ -32,4 +32,5 @@ public class Usuario : EntidadeBase
     public ICollection<Ativo> Ativos { get; set; } = new List<Ativo>();
     public ICollection<Conta> Contas { get; set; } = new List<Conta>();
     public ICollection<RefreshToken> RefreshTokens { get; set; } = new List<RefreshToken>();
+    public ICollection<ConexaoOpenFinance> ConexoesOpenFinance { get; set; } = new List<ConexaoOpenFinance>();
 }

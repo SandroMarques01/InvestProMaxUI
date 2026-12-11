@@ -64,6 +64,66 @@ namespace InvestProMax.Infrastructure.Migrations
                     b.ToTable("Ativos", (string)null);
                 });
 
+            modelBuilder.Entity("InvestProMax.Domain.Entidades.ConexaoOpenFinance", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ApelidoInstituicao")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("ConectorNome")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<int>("ConnectorId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("ConsentimentoExpiraEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CorPrimaria")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime>("CriadoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ExecutionStatus")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<string>("ImagemUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("ItemId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTime?>("UltimaSincronizacaoUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("UsuarioId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UsuarioId", "ItemId")
+                        .IsUnique();
+
+                    b.ToTable("ConexoesOpenFinance", (string)null);
+                });
+
             modelBuilder.Entity("InvestProMax.Domain.Entidades.Conta", b =>
                 {
                     b.Property<Guid>("Id")
@@ -553,6 +613,17 @@ namespace InvestProMax.Infrastructure.Migrations
                     b.Navigation("Usuario");
                 });
 
+            modelBuilder.Entity("InvestProMax.Domain.Entidades.ConexaoOpenFinance", b =>
+                {
+                    b.HasOne("InvestProMax.Domain.Entidades.Usuario", "Usuario")
+                        .WithMany("ConexoesOpenFinance")
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Usuario");
+                });
+
             modelBuilder.Entity("InvestProMax.Domain.Entidades.Conta", b =>
                 {
                     b.HasOne("InvestProMax.Domain.Entidades.Usuario", "Usuario")
@@ -710,6 +781,8 @@ namespace InvestProMax.Infrastructure.Migrations
             modelBuilder.Entity("InvestProMax.Domain.Entidades.Usuario", b =>
                 {
                     b.Navigation("Ativos");
+
+                    b.Navigation("ConexoesOpenFinance");
 
                     b.Navigation("Contas");
 

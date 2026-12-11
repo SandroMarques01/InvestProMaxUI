@@ -3421,3 +3421,284 @@ tfoot th {
   background: var(--primary);
   color: #fff;
 }
+
+/* Open Finance & Saldos Bancários */
+.of-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 22px;
+}
+
+.of-kpi-card {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.of-kpi-highlight {
+  border-color: var(--primary-mid);
+  background: linear-gradient(135deg, var(--surface) 0%, var(--primary-soft) 100%);
+}
+
+.of-kpi-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.of-kpi-value {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.25;
+}
+
+.of-kpi-sub {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.of-section {
+  margin-bottom: 26px;
+}
+
+.of-section-head {
+  margin-bottom: 12px;
+}
+
+.of-section-head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.of-section-head p {
+  margin: 3px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.of-banks-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.of-bank-card {
+  padding: 18px 20px;
+}
+
+.of-bank-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.of-bank-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+
+.of-bank-logo {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface-alt);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  overflow: hidden;
+  color: var(--primary);
+}
+
+.of-bank-logo img {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+}
+
+.of-bank-title-wrap {
+  min-width: 0;
+  flex: 1;
+}
+
+.of-bank-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.of-bank-title-row h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.of-bank-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.of-bank-right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.of-bank-total {
+  text-align: right;
+  display: flex;
+  flex-direction: column;
+}
+
+.of-bank-total span {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.of-bank-total strong {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.of-empty-accounts {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--surface-alt);
+  border: 1px dashed var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.of-accounts-list {
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.of-account-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--surface-alt);
+  border: 1px solid var(--table-row-border);
+}
+
+.of-account-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.of-account-name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.of-account-sub {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--muted);
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.of-account-balance {
+  text-align: right;
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
+}
+
+.of-account-balance strong {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.of-account-balance small {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.of-connectors-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  gap: 14px;
+}
+
+.of-connector-card {
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.of-connector-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.of-connector-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.of-connector-desc {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.5;
+  flex: 1;
+}
+
+@media (max-width: 780px) {
+  .of-kpi-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .of-bank-right {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .of-bank-total {
+    text-align: left;
+  }
+}

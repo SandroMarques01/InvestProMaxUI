@@ -6,16 +6,19 @@ using InvestProMax.Application.Contas;
 using InvestProMax.Application.Dividendos;
 using InvestProMax.Application.Faturas;
 using InvestProMax.Application.Inventario;
+using InvestProMax.Application.OpenFinance;
 using InvestProMax.Application.Papeis;
 using InvestProMax.Application.Segmentos;
 using InvestProMax.Application.Transacoes;
 using InvestProMax.Infrastructure.Auth;
 using InvestProMax.Infrastructure.Excel;
+using InvestProMax.Infrastructure.OpenFinance;
 using InvestProMax.Infrastructure.Persistence;
 using InvestProMax.Infrastructure.Repositories;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace InvestProMax.Infrastructure;
 
@@ -103,6 +106,17 @@ public static class DependencyInjection
         services.AddScoped<IInventarioRepository, InventarioRepository>();
         services.AddScoped<IContaRepository, ContaRepository>();
         services.AddScoped<IFaturaRepository, FaturaRepository>();
+        services.AddScoped<IConexaoOpenFinanceRepository, ConexaoOpenFinanceRepository>();
+
+        services.AddMemoryCache();
+        services.Configure<PluggyOptions>(configuration.GetSection(PluggyOptions.SecaoConfiguracao));
+        services.AddHttpClient<IOpenFinanceProvider, PluggyOpenFinanceProvider>((sp, client) =>
+        {
+            var opts = sp.GetRequiredService<IOptions<PluggyOptions>>().Value;
+            var baseUrl = string.IsNullOrWhiteSpace(opts.BaseUrl) ? "https://api.pluggy.ai" : opts.BaseUrl.TrimEnd('/');
+            client.BaseAddress = new Uri($"{baseUrl}/");
+            client.Timeout = TimeSpan.FromSeconds(25);
+        });
 
         services.AddScoped<IExtratoB3Reader, ClosedXmlExtratoB3Reader>();
         services.AddScoped<ICotacoesReader, ClosedXmlCotacoesReader>();

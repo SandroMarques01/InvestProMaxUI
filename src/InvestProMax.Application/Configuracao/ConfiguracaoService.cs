@@ -1,6 +1,7 @@
 using InvestProMax.Application.Ativos;
 using InvestProMax.Application.Common.Interfaces;
 using InvestProMax.Application.Contas;
+using InvestProMax.Application.OpenFinance;
 using InvestProMax.Application.Papeis;
 
 namespace InvestProMax.Application.Configuracao;
@@ -27,19 +28,22 @@ public sealed class ConfiguracaoService : IConfiguracaoService
     private readonly IContaRepository _contaRepository;
     private readonly IUsuarioLogado _usuarioLogado;
     private readonly IMongoBackupService? _mongoBackupService;
+    private readonly IConexaoOpenFinanceRepository? _conexaoOpenFinanceRepository;
 
     public ConfiguracaoService(
         IPapelRepository papelRepository,
         IAtivoRepository ativoRepository,
         IContaRepository contaRepository,
         IUsuarioLogado usuarioLogado,
-        IMongoBackupService? mongoBackupService = null)
+        IMongoBackupService? mongoBackupService = null,
+        IConexaoOpenFinanceRepository? conexaoOpenFinanceRepository = null)
     {
         _papelRepository = papelRepository;
         _ativoRepository = ativoRepository;
         _contaRepository = contaRepository;
         _usuarioLogado = usuarioLogado;
         _mongoBackupService = mongoBackupService;
+        _conexaoOpenFinanceRepository = conexaoOpenFinanceRepository;
     }
 
     public async Task ZerarCarteiraAsync(CancellationToken ct = default)
@@ -66,5 +70,9 @@ public sealed class ConfiguracaoService : IConfiguracaoService
         await _papelRepository.ZerarCarteiraDoUsuarioAsync(usuarioId, ct);
         await _ativoRepository.ZerarPatrimonioDoUsuarioAsync(usuarioId, ct);
         await _contaRepository.ZerarContasDoUsuarioAsync(usuarioId, ct);
+        if (_conexaoOpenFinanceRepository is not null)
+        {
+            await _conexaoOpenFinanceRepository.ZerarDoUsuarioAsync(usuarioId, ct);
+        }
     }
 }

@@ -177,6 +177,7 @@ public sealed class ReplicaSaveChangesInterceptor : SaveChangesInterceptor
             Ativo => 2,
             Conta => 2,
             RefreshToken => 2,
+            ConexaoOpenFinance => 2,
             PapelSegmento => 3,
             Transacao => 3,
             Dividendo => 3,
@@ -328,6 +329,22 @@ public sealed class ReplicaSaveChangesInterceptor : SaveChangesInterceptor
             ExpiraEmUtc = NormalizarUtc(rt.ExpiraEmUtc),
             RevogadoEmUtc = NormalizarUtc(rt.RevogadoEmUtc),
             SubstituidoPorId = rt.SubstituidoPorId
+        },
+        ConexaoOpenFinance cof => new ConexaoOpenFinance
+        {
+            Id = cof.Id,
+            UsuarioId = cof.UsuarioId,
+            ItemId = cof.ItemId,
+            ConnectorId = cof.ConnectorId,
+            ConectorNome = cof.ConectorNome,
+            ApelidoInstituicao = cof.ApelidoInstituicao,
+            ImagemUrl = cof.ImagemUrl,
+            CorPrimaria = cof.CorPrimaria,
+            Status = cof.Status,
+            ExecutionStatus = cof.ExecutionStatus,
+            UltimaSincronizacaoUtc = NormalizarUtc(cof.UltimaSincronizacaoUtc),
+            ConsentimentoExpiraEmUtc = NormalizarUtc(cof.ConsentimentoExpiraEmUtc),
+            CriadoEmUtc = NormalizarUtc(cof.CriadoEmUtc)
         },
         _ => null
     };

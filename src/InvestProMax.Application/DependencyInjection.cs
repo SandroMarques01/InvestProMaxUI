@@ -8,6 +8,7 @@ using InvestProMax.Application.Dashboard;
 using InvestProMax.Application.Dividendos;
 using InvestProMax.Application.Faturas;
 using InvestProMax.Application.Inventario;
+using InvestProMax.Application.OpenFinance;
 using InvestProMax.Application.Papeis;
 using InvestProMax.Application.Segmentos;
 using InvestProMax.Application.Transacoes;
@@ -36,6 +37,7 @@ public static class DependencyInjection
         services.AddScoped<IDashboardLayoutService, DashboardLayoutService>();
         services.AddScoped<IDashboardService, DashboardService>();
         services.AddScoped<IAtualizacaoCotacoesService, AtualizacaoCotacoesService>();
+        services.AddScoped<IOpenFinanceService, OpenFinanceService>();
 
         services.AddValidatorsFromAssemblyContaining(typeof(DependencyInjection));
 

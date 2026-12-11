@@ -52,6 +52,26 @@ public static class DatabaseDualSyncInitializer
             ALTER TABLE "Usuarios" ADD COLUMN IF NOT EXISTS "AprovadoEmUtc" timestamp with time zone NULL;
             CREATE INDEX IF NOT EXISTS "IX_Usuarios_CodigoValidacaoTelegram" ON "Usuarios" ("CodigoValidacaoTelegram");
             CREATE INDEX IF NOT EXISTS "IX_Usuarios_GoogleSubject" ON "Usuarios" ("GoogleSubject");
+
+            CREATE TABLE IF NOT EXISTS "ConexoesOpenFinance" (
+                "Id" uuid NOT NULL,
+                "UsuarioId" uuid NOT NULL,
+                "ItemId" character varying(100) NOT NULL,
+                "ConnectorId" integer NOT NULL,
+                "ConectorNome" character varying(150) NOT NULL,
+                "ApelidoInstituicao" character varying(120) NULL,
+                "ImagemUrl" character varying(500) NULL,
+                "CorPrimaria" character varying(20) NULL,
+                "Status" character varying(50) NOT NULL,
+                "ExecutionStatus" character varying(60) NULL,
+                "UltimaSincronizacaoUtc" timestamp with time zone NULL,
+                "ConsentimentoExpiraEmUtc" timestamp with time zone NULL,
+                "CriadoEmUtc" timestamp with time zone NOT NULL,
+                CONSTRAINT "PK_ConexoesOpenFinance" PRIMARY KEY ("Id"),
+                CONSTRAINT "FK_ConexoesOpenFinance_Usuarios_UsuarioId" FOREIGN KEY ("UsuarioId") REFERENCES "Usuarios" ("Id") ON DELETE CASCADE
+            );
+
+            CREATE UNIQUE INDEX IF NOT EXISTS "IX_ConexoesOpenFinance_UsuarioId_ItemId" ON "ConexoesOpenFinance" ("UsuarioId", "ItemId");
             """;
 
         await supabase.Database.ExecuteSqlRawAsync(sqlMigracaoIdempotente, ct);
@@ -420,6 +440,35 @@ public static class DatabaseDualSyncInitializer
             }
         }
         await supabaseDb.SaveChangesAsync(ct);
+
+        // 13. ConexoesOpenFinance
+        var conexoesOfLocais = await localDb.ConexoesOpenFinance.AsNoTracking().ToListAsync(ct);
+        var conexoesOfRemotas = await supabaseDb.ConexoesOpenFinance.ToDictionaryAsync(c => c.Id, ct);
+        foreach (var cof in conexoesOfLocais)
+        {
+            var clone = (ConexaoOpenFinance)ReplicaSaveChangesInterceptor.ClonarEntidadeSemNavegacao(cof)!;
+            if (conexoesOfRemotas.TryGetValue(cof.Id, out var existente))
+            {
+                supabaseDb.Entry(existente).CurrentValues.SetValues(clone);
+            }
+            else
+            {
+                await supabaseDb.ConexoesOpenFinance.AddAsync(clone, ct);
+            }
+        }
+        await supabaseDb.SaveChangesAsync(ct);
+
+        var idsConexoesOfLocais = conexoesOfLocais.Select(c => c.Id).ToHashSet();
+        var novasConexoesOfLocal = false;
+        foreach (var (id, r) in conexoesOfRemotas)
+        {
+            if (!idsConexoesOfLocais.Contains(id))
+            {
+                await localDb.ConexoesOpenFinance.AddAsync((ConexaoOpenFinance)ReplicaSaveChangesInterceptor.ClonarEntidadeSemNavegacao(r)!, ct);
+                novasConexoesOfLocal = true;
+            }
+        }
+        if (novasConexoesOfLocal) await localDb.SaveChangesAsync(ct);
 
         logger.LogInformation(
             "Sincronização concluída com sucesso: {Usuarios} usuários, {Papeis} papéis, {Transacoes} transações, {Dividendos} dividendos, {Alugueis} aluguéis, {Ativos} ativos, {Inventarios} inventários.",

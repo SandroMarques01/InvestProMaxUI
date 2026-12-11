@@ -3,6 +3,7 @@ using InvestProMax.Application.Ativos;
 using InvestProMax.Application.Common.Interfaces;
 using InvestProMax.Application.Configuracao;
 using InvestProMax.Application.Contas;
+using InvestProMax.Application.OpenFinance;
 using InvestProMax.Application.Papeis;
 using Moq;
 using Xunit;
@@ -133,6 +134,27 @@ public class ConfiguracaoServiceTests
         _papelRepository.Verify(r => r.ZerarCarteiraDoUsuarioAsync(_usuarioId, It.IsAny<CancellationToken>()), Times.Once);
         _ativoRepository.Verify(r => r.ZerarPatrimonioDoUsuarioAsync(_usuarioId, It.IsAny<CancellationToken>()), Times.Once);
         _contaRepository.Verify(r => r.ZerarContasDoUsuarioAsync(_usuarioId, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task ZerarBaseAsync_com_repositorio_open_finance_tambem_zera_conexoes_do_usuario()
+    {
+        var openFinanceRepo = new Mock<IConexaoOpenFinanceRepository>(MockBehavior.Strict);
+        _papelRepository.Setup(r => r.ZerarCarteiraDoUsuarioAsync(_usuarioId, It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        _ativoRepository.Setup(r => r.ZerarPatrimonioDoUsuarioAsync(_usuarioId, It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        _contaRepository.Setup(r => r.ZerarContasDoUsuarioAsync(_usuarioId, It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        openFinanceRepo.Setup(r => r.ZerarDoUsuarioAsync(_usuarioId, It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+
+        var sut = new ConfiguracaoService(
+            _papelRepository.Object,
+            _ativoRepository.Object,
+            _contaRepository.Object,
+            _usuarioLogado.Object,
+            conexaoOpenFinanceRepository: openFinanceRepo.Object);
+
+        await sut.ZerarBaseAsync();
+
+        openFinanceRepo.Verify(r => r.ZerarDoUsuarioAsync(_usuarioId, It.IsAny<CancellationToken>()), Times.Once);
     }
 }
 

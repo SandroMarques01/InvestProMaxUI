@@ -322,6 +322,23 @@ public sealed class InvestProMaxApiClient : IInvestProMaxApiClient
     public Task<DashboardLayoutDto> SalvarDashboardLayoutAsync(DashboardLayoutDto layout, CancellationToken ct = default) =>
         EnviarJsonAsync<DashboardLayoutDto>(HttpMethod.Put, "api/dashboard/layout", layout, ct);
 
+    // ===== Open Finance =====
+
+    public Task<ResumoOpenFinanceResponse> ObterResumoOpenFinanceAsync(CancellationToken ct = default) =>
+        ObterAsync<ResumoOpenFinanceResponse>("api/open-finance/resumo", ct);
+
+    public Task<ConnectTokenResponse> CriarConnectTokenOpenFinanceAsync(ConnectTokenRequest? request = null, CancellationToken ct = default) =>
+        EnviarJsonAsync<ConnectTokenResponse>(HttpMethod.Post, "api/open-finance/connect-token", request ?? new ConnectTokenRequest(), ct);
+
+    public Task<ConexaoOpenFinanceResponse> RegistrarConexaoOpenFinanceAsync(RegistrarConexaoOpenFinanceRequest request, CancellationToken ct = default) =>
+        EnviarJsonAsync<ConexaoOpenFinanceResponse>(HttpMethod.Post, "api/open-finance/conexoes", request, ct);
+
+    public Task<ConexaoOpenFinanceResponse> AtualizarApelidoConexaoOpenFinanceAsync(Guid id, AtualizarApelidoConexaoRequest request, CancellationToken ct = default) =>
+        EnviarJsonAsync<ConexaoOpenFinanceResponse>(HttpMethod.Put, $"api/open-finance/conexoes/{id}/apelido", request, ct);
+
+    public Task RemoverConexaoOpenFinanceAsync(Guid id, bool revogarNaPluggy = false, CancellationToken ct = default) =>
+        EnviarSemRespostaAsync(HttpMethod.Delete, ComQuery($"api/open-finance/conexoes/{id}", ("revogarNaPluggy", revogarNaPluggy)), null, ct);
+
     // ===== Infra interna =====
 
     private async Task<T> ObterAsync<T>(string url, CancellationToken ct)
