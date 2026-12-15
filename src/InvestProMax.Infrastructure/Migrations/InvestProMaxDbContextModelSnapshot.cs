@@ -171,6 +171,39 @@ namespace InvestProMax.Infrastructure.Migrations
                     b.ToTable("Contas", (string)null);
                 });
 
+            modelBuilder.Entity("InvestProMax.Domain.Entidades.CredencialPluggy", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("AtualizadoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ClientId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("ClientSecretCriptografado")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime>("CriadoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("UsuarioId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UsuarioId")
+                        .IsUnique();
+
+                    b.ToTable("CredenciaisPluggy", (string)null);
+                });
+
             modelBuilder.Entity("InvestProMax.Domain.Entidades.Dividendo", b =>
                 {
                     b.Property<Guid>("Id")
@@ -635,6 +668,17 @@ namespace InvestProMax.Infrastructure.Migrations
                     b.Navigation("Usuario");
                 });
 
+            modelBuilder.Entity("InvestProMax.Domain.Entidades.CredencialPluggy", b =>
+                {
+                    b.HasOne("InvestProMax.Domain.Entidades.Usuario", "Usuario")
+                        .WithOne("CredencialPluggy")
+                        .HasForeignKey("InvestProMax.Domain.Entidades.CredencialPluggy", "UsuarioId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Usuario");
+                });
+
             modelBuilder.Entity("InvestProMax.Domain.Entidades.Dividendo", b =>
                 {
                     b.HasOne("InvestProMax.Domain.Entidades.Papel", "Papel")
@@ -785,6 +829,8 @@ namespace InvestProMax.Infrastructure.Migrations
                     b.Navigation("ConexoesOpenFinance");
 
                     b.Navigation("Contas");
+
+                    b.Navigation("CredencialPluggy");
 
                     b.Navigation("Papeis");
 

@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using InvestProMax.Application.Common.Exceptions;
 using InvestProMax.Application.Common.Interfaces;
 using InvestProMax.Domain.Entidades;
@@ -7,6 +8,9 @@ namespace InvestProMax.Application.OpenFinance;
 public interface IOpenFinanceService
 {
     Task<ResumoOpenFinanceResponse> ObterResumoAsync(CancellationToken ct = default);
+    Task<CredencialPluggyResponse> ObterCredencialAsync(CancellationToken ct = default);
+    Task<CredencialPluggyResponse> SalvarCredencialAsync(SalvarCredencialPluggyRequest request, CancellationToken ct = default);
+    Task RemoverCredencialAsync(CancellationToken ct = default);
     Task<ConnectTokenResponse> CriarConnectTokenAsync(ConnectTokenRequest request, CancellationToken ct = default);
     Task<ConexaoOpenFinanceResponse> RegistrarConexaoAsync(RegistrarConexaoOpenFinanceRequest request, CancellationToken ct = default);
     Task<ConexaoOpenFinanceResponse> AtualizarApelidoAsync(Guid id, AtualizarApelidoConexaoRequest request, CancellationToken ct = default);
@@ -17,21 +21,27 @@ public sealed class OpenFinanceService : IOpenFinanceService
 {
     private readonly IOpenFinanceProvider _provider;
     private readonly IConexaoOpenFinanceRepository _repository;
+    private readonly ICredencialPluggyRepository _credencialRepository;
+    private readonly ICriptografiaSegredos _criptografia;
     private readonly IUsuarioLogado _usuarioLogado;
 
     public OpenFinanceService(
         IOpenFinanceProvider provider,
         IConexaoOpenFinanceRepository repository,
+        ICredencialPluggyRepository credencialRepository,
+        ICriptografiaSegredos criptografia,
         IUsuarioLogado usuarioLogado)
     {
         _provider = provider;
         _repository = repository;
+        _credencialRepository = credencialRepository;
+        _criptografia = criptografia;
         _usuarioLogado = usuarioLogado;
     }
 
     public async Task<ResumoOpenFinanceResponse> ObterResumoAsync(CancellationToken ct = default)
     {
-        if (!_provider.EstaConfigurado)
+        if (!_criptografia.EstaConfigurada)
         {
             return new ResumoOpenFinanceResponse(
                 Configurado: false,
@@ -39,13 +49,29 @@ public sealed class OpenFinanceService : IOpenFinanceService
                 TotalBancosConectados: 0,
                 TotalContasBancarias: 0,
                 ConectoresDisponiveis: [],
-                Conexoes: []);
+                Conexoes: [],
+                ServidorConfigurado: false,
+                Credencial: null);
+        }
+
+        var (entidadeCredencial, credenciais) = await ObterCredenciaisDoUsuarioAsync(ct);
+        if (entidadeCredencial is null || credenciais is null)
+        {
+            return new ResumoOpenFinanceResponse(
+                Configurado: false,
+                SaldoTotalConsolidado: 0m,
+                TotalBancosConectados: 0,
+                TotalContasBancarias: 0,
+                ConectoresDisponiveis: [],
+                Conexoes: [],
+                ServidorConfigurado: true,
+                Credencial: new CredencialPluggyResponse(false, null, null, null));
         }
 
         IReadOnlyList<ConectorOpenFinanceDto> conectores;
         try
         {
-            conectores = await _provider.ListarConectoresDisponiveisAsync(ct);
+            conectores = await _provider.ListarConectoresDisponiveisAsync(credenciais, ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -61,7 +87,7 @@ public sealed class OpenFinanceService : IOpenFinanceService
 
         foreach (var conexao in conexoes)
         {
-            respostas.Add(await MontarRespostaConexaoAsync(conexao, sincronizarMetadados: true, ct));
+            respostas.Add(await MontarRespostaConexaoAsync(conexao, credenciais, sincronizarMetadados: true, ct));
         }
 
         var saldoConsolidado = respostas.Sum(c => c.SaldoTotalEmConta);
@@ -73,12 +99,89 @@ public sealed class OpenFinanceService : IOpenFinanceService
             TotalBancosConectados: respostas.Count,
             TotalContasBancarias: totalContas,
             ConectoresDisponiveis: conectores,
-            Conexoes: respostas);
+            Conexoes: respostas,
+            ServidorConfigurado: true,
+            Credencial: CriarCredencialResponse(entidadeCredencial, credenciais.ClientSecret));
+    }
+
+    public async Task<CredencialPluggyResponse> ObterCredencialAsync(CancellationToken ct = default)
+    {
+        if (!_criptografia.EstaConfigurada)
+        {
+            return new CredencialPluggyResponse(false, null, null, null);
+        }
+
+        var (entidade, credenciais) = await ObterCredenciaisDoUsuarioAsync(ct);
+        if (entidade is null || credenciais is null)
+        {
+            return new CredencialPluggyResponse(false, null, null, null);
+        }
+
+        return CriarCredencialResponse(entidade, credenciais.ClientSecret);
+    }
+
+    public async Task<CredencialPluggyResponse> SalvarCredencialAsync(
+        SalvarCredencialPluggyRequest request,
+        CancellationToken ct = default)
+    {
+        if (!_criptografia.EstaConfigurada)
+        {
+            throw new RegraDeNegocioException(
+                "Chave de criptografia não configurada no servidor (OpenFinance:ChaveCriptografia).");
+        }
+
+        var clientId = request.ClientId.Trim();
+        var clientSecret = request.ClientSecret.Trim();
+        var credenciais = new PluggyCredenciais(clientId, clientSecret);
+
+        await _provider.ValidarCredenciaisAsync(credenciais, ct);
+
+        var existente = await _credencialRepository.ObterPorUsuarioAsync(_usuarioLogado.UsuarioId, ct);
+        var segredoCifrado = _criptografia.Criptografar(clientSecret);
+        var agora = DateTime.UtcNow;
+
+        if (existente is null)
+        {
+            existente = new CredencialPluggy
+            {
+                UsuarioId = _usuarioLogado.UsuarioId,
+                ClientId = clientId,
+                ClientSecretCriptografado = segredoCifrado,
+                CriadoEmUtc = agora,
+                AtualizadoEmUtc = agora
+            };
+
+            await _credencialRepository.AdicionarAsync(existente, ct);
+        }
+        else
+        {
+            if (!string.Equals(existente.ClientId, clientId, StringComparison.Ordinal))
+            {
+                await _repository.ZerarDoUsuarioAsync(_usuarioLogado.UsuarioId, ct);
+            }
+
+            existente.ClientId = clientId;
+            existente.ClientSecretCriptografado = segredoCifrado;
+            existente.AtualizadoEmUtc = agora;
+
+            await _credencialRepository.AtualizarAsync(existente, ct);
+        }
+
+        return CriarCredencialResponse(existente, clientSecret);
+    }
+
+    public async Task RemoverCredencialAsync(CancellationToken ct = default)
+    {
+        var existente = await _credencialRepository.ObterPorUsuarioAsync(_usuarioLogado.UsuarioId, ct)
+            ?? throw new NaoEncontradoException("Credenciais Pluggy não cadastradas.");
+
+        await _repository.ZerarDoUsuarioAsync(_usuarioLogado.UsuarioId, ct);
+        await _credencialRepository.RemoverAsync(existente, ct);
     }
 
     public async Task<ConnectTokenResponse> CriarConnectTokenAsync(ConnectTokenRequest request, CancellationToken ct = default)
     {
-        GarantirProvedorConfigurado();
+        var credenciais = await GarantirCredenciaisUsuarioAsync(ct);
 
         string? itemId = null;
         if (!string.IsNullOrWhiteSpace(request.ItemId))
@@ -96,6 +199,7 @@ public sealed class OpenFinanceService : IOpenFinanceService
             : request.OauthRedirectUri.Trim();
 
         var accessToken = await _provider.CriarConnectTokenAsync(
+            credenciais,
             _usuarioLogado.UsuarioId,
             itemId,
             oauthRedirectUri,
@@ -108,12 +212,12 @@ public sealed class OpenFinanceService : IOpenFinanceService
         RegistrarConexaoOpenFinanceRequest request,
         CancellationToken ct = default)
     {
-        GarantirProvedorConfigurado();
+        var credenciais = await GarantirCredenciaisUsuarioAsync(ct);
 
         var itemId = request.ItemId.Trim();
         var apelidoLimpo = NormalizarApelido(request.ApelidoInstituicao);
 
-        var snapshot = await _provider.ObterItemAsync(itemId, ct)
+        var snapshot = await _provider.ObterItemAsync(credenciais, itemId, ct)
             ?? throw new NaoEncontradoException("Conexão (Item) não encontrada na Pluggy.");
 
         var existente = await _repository.ObterPorItemIdAsync(itemId, _usuarioLogado.UsuarioId, ct);
@@ -151,7 +255,7 @@ public sealed class OpenFinanceService : IOpenFinanceService
             conexao = existente;
         }
 
-        return await MontarRespostaConexaoAsync(conexao, sincronizarMetadados: false, ct);
+        return await MontarRespostaConexaoAsync(conexao, credenciais, sincronizarMetadados: false, ct);
     }
 
     public async Task<ConexaoOpenFinanceResponse> AtualizarApelidoAsync(
@@ -165,7 +269,13 @@ public sealed class OpenFinanceService : IOpenFinanceService
         conexao.ApelidoInstituicao = NormalizarApelido(request.ApelidoInstituicao);
         await _repository.AtualizarAsync(conexao, ct);
 
-        return await MontarRespostaConexaoAsync(conexao, sincronizarMetadados: false, ct);
+        PluggyCredenciais? credenciais = null;
+        if (_criptografia.EstaConfigurada)
+        {
+            (_, credenciais) = await ObterCredenciaisDoUsuarioAsync(ct);
+        }
+
+        return await MontarRespostaConexaoAsync(conexao, credenciais, sincronizarMetadados: false, ct);
     }
 
     public async Task RemoverConexaoAsync(Guid id, bool revogarNaPluggy = false, CancellationToken ct = default)
@@ -173,29 +283,73 @@ public sealed class OpenFinanceService : IOpenFinanceService
         var conexao = await _repository.ObterPorIdAsync(id, _usuarioLogado.UsuarioId, ct)
             ?? throw new NaoEncontradoException("Conexão Open Finance não encontrada.");
 
-        if (revogarNaPluggy && _provider.EstaConfigurado)
+        if (revogarNaPluggy && _criptografia.EstaConfigurada)
         {
-            await _provider.RemoverItemAsync(conexao.ItemId, ct);
+            var (_, credenciais) = await ObterCredenciaisDoUsuarioAsync(ct);
+            if (credenciais is not null)
+            {
+                await _provider.RemoverItemAsync(credenciais, conexao.ItemId, ct);
+            }
         }
 
         await _repository.RemoverAsync(conexao, ct);
     }
 
+    private async Task<PluggyCredenciais> GarantirCredenciaisUsuarioAsync(CancellationToken ct)
+    {
+        if (!_criptografia.EstaConfigurada)
+        {
+            throw new RegraDeNegocioException(
+                "Chave de criptografia não configurada no servidor (OpenFinance:ChaveCriptografia).");
+        }
+
+        var (_, credenciais) = await ObterCredenciaisDoUsuarioAsync(ct);
+        if (credenciais is null)
+        {
+            throw new RegraDeNegocioException(
+                "Cadastre seu Client ID e Client Secret da Pluggy antes de vincular bancos.");
+        }
+
+        return credenciais;
+    }
+
+    private async Task<(CredencialPluggy? Entidade, PluggyCredenciais? Credenciais)> ObterCredenciaisDoUsuarioAsync(
+        CancellationToken ct)
+    {
+        var entidade = await _credencialRepository.ObterPorUsuarioAsync(_usuarioLogado.UsuarioId, ct);
+        if (entidade is null)
+        {
+            return (null, null);
+        }
+
+        try
+        {
+            var secret = _criptografia.Descriptografar(entidade.ClientSecretCriptografado);
+            return (entidade, new PluggyCredenciais(entidade.ClientId, secret));
+        }
+        catch (CryptographicException)
+        {
+            throw new RegraDeNegocioException(
+                "Não foi possível ler suas credenciais da Pluggy (a chave de criptografia do servidor mudou). Cadastre o Client ID e o Client Secret novamente.");
+        }
+    }
+
     private async Task<ConexaoOpenFinanceResponse> MontarRespostaConexaoAsync(
         ConexaoOpenFinance conexao,
+        PluggyCredenciais? credenciais,
         bool sincronizarMetadados,
         CancellationToken ct)
     {
         string? erroConsulta = null;
         IReadOnlyList<ContaBancariaOpenFinanceDto> contas = [];
 
-        if (_provider.EstaConfigurado)
+        if (credenciais is not null)
         {
             try
             {
                 if (sincronizarMetadados)
                 {
-                    var snapshot = await _provider.ObterItemAsync(conexao.ItemId, ct);
+                    var snapshot = await _provider.ObterItemAsync(credenciais, conexao.ItemId, ct);
                     if (snapshot is null)
                     {
                         erroConsulta = "Conexão não localizada na Pluggy. Ela pode ter sido removida ou expirada.";
@@ -209,7 +363,7 @@ public sealed class OpenFinanceService : IOpenFinanceService
                     }
                 }
 
-                contas = await _provider.ListarContasBancariasAsync(conexao.ItemId, ct);
+                contas = await _provider.ListarContasBancariasAsync(credenciais, conexao.ItemId, ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -222,6 +376,29 @@ public sealed class OpenFinanceService : IOpenFinanceService
         }
 
         return CriarResponse(conexao, contas, erroConsulta);
+    }
+
+    private static CredencialPluggyResponse CriarCredencialResponse(CredencialPluggy entidade, string secretPlano) =>
+        new(
+            Cadastrada: true,
+            ClientId: entidade.ClientId,
+            ClientSecretMascarado: MascararSecret(secretPlano),
+            AtualizadoEmUtc: entidade.AtualizadoEmUtc);
+
+    internal static string MascararSecret(string secret)
+    {
+        if (string.IsNullOrEmpty(secret) || secret.Length < 8)
+        {
+            return "••••••••";
+        }
+
+        var sufixo = secret[^4..];
+        if (secret.StartsWith("pluggy_sk_", StringComparison.Ordinal))
+        {
+            return $"pluggy_sk_••••••••{sufixo}";
+        }
+
+        return $"••••••••{sufixo}";
     }
 
     private static ConexaoOpenFinanceResponse CriarResponse(
@@ -254,15 +431,6 @@ public sealed class OpenFinanceService : IOpenFinanceService
             SaldoTotalEmConta: saldoTotal,
             ErroConsultaContas: erroConsulta,
             Contas: contas);
-    }
-
-    private void GarantirProvedorConfigurado()
-    {
-        if (!_provider.EstaConfigurado)
-        {
-            throw new RegraDeNegocioException(
-                "Integração Pluggy não configurada no servidor (Pluggy:ClientId / Pluggy:ClientSecret).");
-        }
     }
 
     private static string? NormalizarApelido(string? apelido) =>

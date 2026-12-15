@@ -17,6 +17,12 @@
         </button>
         @if (_resumo?.Configurado == true)
         {
+            <button type="button" class="btn btn-secondary" @onclick="AbrirModalCredenciais" disabled="@_conectando">
+                <Icon Name="settings" Size="16" /><span>Configurar credenciais</span>
+            </button>
+            <button type="button" class="btn btn-secondary" @onclick="AlternarAssistente">
+                <Icon Name="alert" Size="16" /><span>@(_exibirAssistente ? "Ocultar guia" : "Guia passo a passo")</span>
+            </button>
             <button type="button" class="btn btn-secondary" @onclick="AbrirModalItemManual" disabled="@_conectando">
                 <Icon Name="link" Size="16" /><span>Vincular por Item ID</span>
             </button>
@@ -40,249 +46,512 @@
 {
     <LoadingState Mensagem="Carregando bancos e saldos..." Subtitulo="Consultando suas conexões Open Finance na Pluggy." />
 }
-else if (_resumo is not null && !_resumo.Configurado)
+else if (_resumo is not null && !_resumo.ServidorConfigurado)
 {
     <div class="card state-card">
         <div class="empty-icon"><Icon Name="bank" Size="28" /></div>
-        <h2>Integração Pluggy não configurada</h2>
+        <h2>Servidor Open Finance não configurado</h2>
         <p style="max-width: 560px; margin: 8px auto 0; color: var(--muted); font-size: 12px; line-height: 1.6;">
-            Defina <code>Pluggy:ClientId</code> e <code>Pluggy:ClientSecret</code> nas configurações seguras da API
-            (<code>appsettings.Development.json</code> local ou variáveis de ambiente) para listar seus bancos e consultar saldos em conta.
+            O administrador precisa definir a chave de criptografia <code>OpenFinance:ChaveCriptografia</code>
+            (base64 de 32 bytes para AES-256-GCM) nas configurações seguras da API (variável de ambiente
+            <code>OpenFinance__ChaveCriptografia</code> ou <code>appsettings.Development.json</code> local) antes que os usuários possam cadastrar suas credenciais da Pluggy.
         </p>
     </div>
 }
 else if (_resumo is not null)
 {
-    <section class="of-kpi-grid">
-        <div class="card of-kpi-card of-kpi-highlight">
-            <span class="of-kpi-label">Saldo Total em Conta</span>
-            <strong class="of-kpi-value">@FormatarMoeda(_resumo.SaldoTotalConsolidado)</strong>
-            <small class="of-kpi-sub">Soma das contas bancárias conectadas (BRL)</small>
-        </div>
-        <div class="card of-kpi-card">
-            <span class="of-kpi-label">Bancos Vinculados</span>
-            <strong class="of-kpi-value">@_resumo.TotalBancosConectados</strong>
-            <small class="of-kpi-sub">Conexões ativas no InvestProMax</small>
-        </div>
-        <div class="card of-kpi-card">
-            <span class="of-kpi-label">Contas Bancárias</span>
-            <strong class="of-kpi-value">@_resumo.TotalContasBancarias</strong>
-            <small class="of-kpi-sub">Conta corrente, poupança e pagamento</small>
-        </div>
-    </section>
-
-    <section class="of-section">
-        <div class="of-section-head">
-            <div>
-                <h2>Meus Bancos Vinculados</h2>
-                <p>Instituições conectadas ao seu usuário com os saldos em conta atualizados via Pluggy.</p>
-            </div>
-        </div>
-
-        @if (_resumo.Conexoes.Count == 0)
-        {
-            <div class="card state-card">
-                <div class="empty-icon"><Icon Name="bank" Size="28" /></div>
-                <h2>Nenhum banco vinculado ainda</h2>
-                <p>
-                    Conecte seus bancos no portal <strong>meu.pluggy.ai</strong> e clique em
-                    <strong>Vincular banco</strong> para autorizar o acesso e visualizar seus saldos em conta aqui.
-                </p>
-                <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
-                    <button type="button" class="btn btn-primary" @onclick="() => IniciarConexaoWidgetAsync(ObterConnectorIdPadrao())" disabled="@_conectando">
-                        <Icon Name="plus" Size="16" /><span>Vincular primeiro banco</span>
-                    </button>
-                    <button type="button" class="btn btn-secondary" @onclick="AbrirModalItemManual" disabled="@_conectando">
-                        <Icon Name="link" Size="16" /><span>Vincular por Item ID</span>
-                    </button>
+    @if (!_resumo.Configurado || _exibirAssistente)
+    {
+        <section class="card of-wizard">
+            <div class="of-wizard-head">
+                <div>
+                    <span class="badge badge-positive">Guia Gratuito • Uso Pessoal (Meu Pluggy)</span>
+                    <h2>Configure seu acesso Open Finance em 6 etapas</h2>
+                    <p>
+                        Cada usuário conecta sua própria conta gratuita do <strong>Meu Pluggy</strong> e informa suas credenciais da Pluggy, armazenadas de forma criptografada no servidor.
+                    </p>
                 </div>
-            </div>
-        }
-        else
-        {
-            <div class="of-banks-grid">
-                @foreach (var conexao in _resumo.Conexoes)
+                @if (_resumo.Configurado)
                 {
-                    <article class="card of-bank-card">
-                        <header class="of-bank-header">
-                            <div class="of-bank-identity">
-                                <div class="of-bank-logo" style="@ObterEstiloBordaLogo(conexao.CorPrimaria)">
-                                    @if (!string.IsNullOrWhiteSpace(conexao.ImagemUrl))
-                                    {
-                                        <img src="@conexao.ImagemUrl" alt="@conexao.NomeExibicao" />
-                                    }
-                                    else
-                                    {
-                                        <Icon Name="bank" Size="22" />
-                                    }
-                                </div>
-                                <div class="of-bank-title-wrap">
-                                    <div class="of-bank-title-row">
-                                        <h3>@conexao.NomeExibicao</h3>
-                                        <button type="button" class="icon-btn" title="Definir nome/apelido do banco" @onclick="() => AbrirModalApelido(conexao)">
-                                            <Icon Name="edit" Size="14" />
-                                        </button>
-                                        <span class="badge @ObterClasseStatus(conexao.Status)">@TraduzirStatus(conexao.Status)</span>
-                                    </div>
-                                    <div class="of-bank-meta">
-                                        <span>Conector: <strong>@conexao.ConectorNome</strong></span>
-                                        <span>•</span>
-                                        <span>Atualizado em: <strong>@DataHoraHelper.FormatarDataHoraBrasilia(conexao.UltimaSincronizacaoUtc)</strong></span>
-                                        @if (conexao.ConsentimentoExpiraEmUtc.HasValue)
-                                        {
-                                            <span>•</span>
-                                            <span>Consentimento até: <strong>@DataHoraHelper.FormatarDataHoraBrasilia(conexao.ConsentimentoExpiraEmUtc)</strong></span>
-                                        }
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="of-bank-right">
-                                <div class="of-bank-total">
-                                    <span>Saldo no banco</span>
-                                    <strong>@FormatarMoeda(conexao.SaldoTotalEmConta)</strong>
-                                </div>
-                                <div class="row-actions">
-                                    <button type="button" title="Reautorizar / atualizar conexão no widget" @onclick="() => ReautorizarConexaoAsync(conexao)" disabled="@_conectando">
-                                        <Icon Name="refresh" Size="14" />
-                                    </button>
-                                    <button type="button" class="danger" title="Desvincular banco" @onclick="() => AbrirModalRemover(conexao)">
-                                        <Icon Name="trash" Size="14" />
-                                    </button>
-                                </div>
-                            </div>
-                        </header>
-
-                        @if (!string.IsNullOrWhiteSpace(conexao.ErroConsultaContas))
-                        {
-                            <div class="alerta-erro" style="margin: 12px 0 0;">@conexao.ErroConsultaContas</div>
-                        }
-
-                        @if (conexao.Contas.Count == 0)
-                        {
-                            <div class="of-empty-accounts">
-                                Nenhuma conta bancária (corrente/poupança/pagamento) retornada para esta conexão.
-                            </div>
-                        }
-                        else
-                        {
-                            <div class="of-accounts-list">
-                                @foreach (var conta in conexao.Contas)
-                                {
-                                    <div class="of-account-row">
-                                        <div class="of-account-info">
-                                            <div class="of-account-name-row">
-                                                <strong>@(string.IsNullOrWhiteSpace(conta.NomeMarketing) ? conta.Nome : conta.NomeMarketing)</strong>
-                                                <span class="badge badge-neutral">@TraduzirSubtipoConta(conta.Subtipo)</span>
-                                            </div>
-                                            <div class="of-account-sub">
-                                                @if (!string.IsNullOrWhiteSpace(conta.AgenciaConta))
-                                                {
-                                                    <span>Ag/Conta: @conta.AgenciaConta</span>
-                                                }
-                                                else if (!string.IsNullOrWhiteSpace(conta.Numero))
-                                                {
-                                                    <span>Número: @conta.Numero</span>
-                                                }
-                                                @if (conta.SaldoInvestidoAutomatico is > 0)
-                                                {
-                                                    <span>• Aplicação automática: @FormatarMoeda(conta.SaldoInvestidoAutomatico.Value, conta.Moeda)</span>
-                                                }
-                                            </div>
-                                        </div>
-                                        <div class="of-account-balance">
-                                            <strong>@FormatarMoeda(conta.Saldo, conta.Moeda)</strong>
-                                            @if (conta.SaldoContabil.HasValue && conta.SaldoContabil.Value != conta.Saldo)
-                                            {
-                                                <small>Contábil: @FormatarMoeda(conta.SaldoContabil.Value, conta.Moeda)</small>
-                                            }
-                                        </div>
-                                    </div>
-                                }
-                            </div>
-                        }
-                    </article>
+                    <button type="button" class="btn btn-ghost" @onclick="FecharAssistente">Fechar guia</button>
                 }
             </div>
-        }
-    </section>
 
-    <section class="of-section">
-        <div class="of-section-head">
-            <div>
-                <h2>Bancos e Conectores Disponíveis no Open Finance</h2>
-                <p>
-                    No modo pessoal <strong>Meu Pluggy</strong>, você conecta seus bancos em
-                    <a href="https://meu.pluggy.ai" target="_blank" rel="noopener noreferrer">meu.pluggy.ai</a>
-                    e depois os vincula aqui usando o conector habilitado na sua conta Pluggy.
-                </p>
-            </div>
-        </div>
-
-        @if (_resumo.ConectoresDisponiveis.Count == 0)
-        {
-            <div class="card" style="padding: 18px; color: var(--muted);">
-                Nenhum conector disponível retornado pela Pluggy para esta aplicação.
-            </div>
-        }
-        else
-        {
-            <div class="of-connectors-grid">
-                @foreach (var conector in _resumo.ConectoresDisponiveis)
+            <div class="of-wizard-steps">
+                @for (var i = 1; i <= 6; i++)
                 {
-                    <div class="card of-connector-card">
-                        <div class="of-connector-top">
-                            <div class="of-bank-logo" style="@ObterEstiloBordaLogo(conector.CorPrimaria)">
-                                @if (!string.IsNullOrWhiteSpace(conector.ImagemUrl))
+                    var numero = i;
+                    var ativo = _etapaAssistente == numero;
+                    var concluido = _etapaAssistente > numero || (numero == 5 && _resumo.Configurado) || (numero == 6 && _resumo.Conexoes.Count > 0);
+                    <div class="of-wizard-step @(ativo ? "active" : "") @(concluido && !ativo ? "completed" : "")">
+                        <button type="button" class="of-wizard-step-trigger" @onclick="() => SelecionarEtapaAssistente(numero)">
+                            <span class="of-wizard-num">@numero</span>
+                            <div class="of-wizard-step-title">
+                                <strong>@ObterTituloEtapa(numero)</strong>
+                                @if (numero == 5 && _resumo.Configurado)
                                 {
-                                    <img src="@conector.ImagemUrl" alt="@conector.Nome" />
+                                    <span class="badge badge-positive">Credenciais salvas</span>
                                 }
-                                else
+                                else if (numero == 6 && _resumo.Conexoes.Count > 0)
                                 {
-                                    <Icon Name="bank" Size="20" />
+                                    <span class="badge badge-positive">@_resumo.Conexoes.Count banco(s) vinculado(s)</span>
                                 }
                             </div>
-                            <div style="min-width: 0; flex: 1;">
-                                <div class="of-connector-title-row">
-                                    <strong>@conector.Nome</strong>
-                                    @if (conector.EhMeuPluggy)
+                        </button>
+
+                        @if (ativo)
+                        {
+                            <div class="of-wizard-body">
+                                @switch (numero)
+                                {
+                                    case 1:
+                                        <p>
+                                            Acesse o painel de desenvolvedor da Pluggy e crie sua conta (você pode usar login com Google ou e-mail).
+                                        </p>
+                                        <div class="of-wizard-callout">
+                                            <strong>Importante sobre o aviso de Trial:</strong> após entrar, o painel mostra avisos de
+                                            <em>"dias restantes no seu trial"</em>, <em>"Solicitar Acesso à Produção"</em>,
+                                            <em>"Complete a due diligence"</em> e o botão <em>"Ir para produção"</em>.
+                                            <strong>Pode ignorar tudo isso</strong> — para uso pessoal via Meu Pluggy o acesso é gratuito e não exige plano pago.
+                                        </div>
+                                        <div class="of-wizard-actions-row">
+                                            <a class="btn btn-secondary" href="https://dashboard.pluggy.ai" target="_blank" rel="noopener noreferrer">
+                                                <Icon Name="link" Size="15" /><span>Abrir dashboard.pluggy.ai</span>
+                                            </a>
+                                        </div>
+                                        break;
+
+                                    case 2:
+                                        <p>
+                                            No Dashboard da Pluggy, acesse <strong>Aplicações</strong> e clique em <strong>Novo</strong> para criar sua aplicação
+                                            (ou utilize a aplicação padrão <strong>Pluggy Demo App</strong> em <em>Desenvolvimento</em>).
+                                        </p>
+                                        <ul class="of-wizard-list">
+                                            <li>Copie o <strong>Client ID</strong> e clique no ícone de chave para revelar e copiar o <strong>Client Secret</strong> (começa com <code>pluggy_sk_...</code>).</li>
+                                            <li>Em <strong>Customização → Conectores</strong>, confirme que o conector <strong>MeuPluggy</strong> (ID #200) está habilitado.</li>
+                                        </ul>
+                                        <div class="of-wizard-actions-row">
+                                            <a class="btn btn-secondary" href="https://dashboard.pluggy.ai" target="_blank" rel="noopener noreferrer">
+                                                <Icon Name="link" Size="15" /><span>Ir para Aplicações na Pluggy</span>
+                                            </a>
+                                        </div>
+                                        break;
+
+                                    case 3:
+                                        <p>
+                                            Crie sua conta pessoal no portal <strong>Meu Pluggy</strong> utilizando o <strong>mesmo e-mail</strong> cadastrado no Dashboard da Pluggy.
+                                        </p>
+                                        <div class="of-wizard-actions-row">
+                                            <a class="btn btn-secondary" href="https://meu.pluggy.ai" target="_blank" rel="noopener noreferrer">
+                                                <Icon Name="link" Size="15" /><span>Abrir meu.pluggy.ai</span>
+                                            </a>
+                                        </div>
+                                        break;
+
+                                    case 4:
+                                        <p>
+                                            Dentro do portal <strong>meu.pluggy.ai</strong>, conecte cada banco cujo saldo você deseja acompanhar.
+                                        </p>
+                                        <ul class="of-wizard-list">
+                                            <li>Você será redirecionado ao aplicativo ou site do seu banco para autorizar o compartilhamento pelo Open Finance Brasil.</li>
+                                            <li>No modo gratuito do Meu Pluggy, os saldos são atualizados automaticamente a cada <strong>24 horas</strong>.</li>
+                                        </ul>
+                                        <div class="of-wizard-actions-row">
+                                            <a class="btn btn-secondary" href="https://meu.pluggy.ai" target="_blank" rel="noopener noreferrer">
+                                                <Icon Name="link" Size="15" /><span>Gerenciar bancos no meu.pluggy.ai</span>
+                                            </a>
+                                        </div>
+                                        break;
+
+                                    case 5:
+                                        <p>
+                                            Informe abaixo o <strong>Client ID</strong> e o <strong>Client Secret</strong> copiados na etapa 2.
+                                            Validaremos as chaves diretamente na Pluggy antes de armazená-las criptografadas para o seu usuário.
+                                        </p>
+                                        @if (!string.IsNullOrWhiteSpace(_erroCredencialForm))
+                                        {
+                                            <div class="alerta-erro" style="margin-bottom: 12px;">@_erroCredencialForm</div>
+                                        }
+                                        @if (_resumo.Configurado && _resumo.Credencial is not null)
+                                        {
+                                            <div class="of-wizard-callout" style="margin-bottom: 12px;">
+                                                Credencial atual cadastrada: <strong>@_resumo.Credencial.ClientId</strong> (<code>@_resumo.Credencial.ClientSecretMascarado</code>).
+                                                Caso substitua por um <strong>Client ID diferente</strong>, os vínculos locais de bancos antigos serão removidos automaticamente.
+                                            </div>
+                                        }
+                                        <div class="of-cred-form">
+                                            <label class="field">
+                                                <span>Client ID</span>
+                                                <input type="text" @bind="_clientIdForm" maxlength="100" placeholder="ex.: 901314b6-a08c-4adf-a49c-058037e5d13f" autocomplete="off" />
+                                            </label>
+                                            <label class="field">
+                                                <span>Client Secret</span>
+                                                <input type="password" @bind="_clientSecretForm" maxlength="200" placeholder="ex.: pluggy_sk_..." autocomplete="new-password" />
+                                            </label>
+                                            <div>
+                                                <button type="button" class="btn btn-primary" @onclick="SalvarCredenciaisAssistenteAsync" disabled="@_salvandoCredencial">
+                                                    <span>@(_salvandoCredencial ? "Validando na Pluggy..." : "Validar e salvar")</span>
+                                                </button>
+                                            </div>
+                                        </div>
+                                        break;
+
+                                    case 6:
+                                        <p>
+                                            Agora clique no botão abaixo para abrir o widget da Pluggy já no conector <strong>MeuPluggy</strong>, faça login com sua conta do <code>meu.pluggy.ai</code> e selecione o banco para vinculá-lo ao InvestProMax.
+                                        </p>
+                                        @if (!_resumo.Configurado)
+                                        {
+                                            <div class="of-wizard-callout">
+                                                Conclua primeiro a <strong>etapa 5</strong> salvando seu Client ID e Client Secret para habilitar o vínculo.
+                                            </div>
+                                        }
+                                        <div class="of-wizard-actions-row">
+                                            <button type="button" class="btn btn-primary"
+                                                    @onclick="() => IniciarConexaoWidgetAsync(ObterConnectorIdPadrao() ?? 200)"
+                                                    disabled="@(!_resumo.Configurado || _conectando)">
+                                                <Icon Name="plus" Size="16" /><span>@(_conectando ? "Abrindo Pluggy..." : "Vincular conta MeuPluggy")</span>
+                                            </button>
+                                        </div>
+                                        break;
+                                }
+
+                                <div class="of-wizard-nav">
+                                    @if (numero > 1)
                                     {
-                                        <span class="badge badge-positive">Meu Pluggy</span>
+                                        <button type="button" class="btn btn-secondary" @onclick="() => SelecionarEtapaAssistente(numero - 1)">
+                                            Voltar
+                                        </button>
                                     }
-                                    else if (conector.EhOpenFinance)
+                                    @if (numero < 6)
                                     {
-                                        <span class="badge badge-info">Open Finance</span>
+                                        <button type="button" class="btn btn-secondary" @onclick="() => SelecionarEtapaAssistente(numero + 1)">
+                                            Já fiz, próximo
+                                        </button>
                                     }
                                 </div>
-                                <small style="color: var(--muted); display: block;">
-                                    ID #@conector.Id • Status: @(conector.StatusSaude ?? "ONLINE")
-                                </small>
                             </div>
-                        </div>
-
-                        @if (conector.EhMeuPluggy)
-                        {
-                            <p class="of-connector-desc">
-                                Espelha com segurança os bancos autorizados por você no portal Meu Pluggy (atualização diária automática).
-                                Caso tenha múltiplos bancos no Meu Pluggy, vincule cada um e dê um apelido no card acima.
-                            </p>
                         }
-                        else if (conector.Produtos.Count > 0)
-                        {
-                            <p class="of-connector-desc">
-                                Produtos: @string.Join(", ", conector.Produtos.Take(4))
-                            </p>
-                        }
-
-                        <button type="button" class="btn btn-secondary" style="width: 100%; justify-content: center;"
-                                @onclick="() => IniciarConexaoWidgetAsync(conector.Id)" disabled="@_conectando">
-                            <Icon Name="plus" Size="15" /><span>Vincular via @conector.Nome</span>
-                        </button>
                     </div>
                 }
             </div>
-        }
-    </section>
+        </section>
+    }
+
+    @if (_resumo.Configurado)
+    {
+        <section class="of-kpi-grid">
+            <div class="card of-kpi-card of-kpi-highlight">
+                <span class="of-kpi-label">Saldo Total em Conta</span>
+                <strong class="of-kpi-value">@FormatarMoeda(_resumo.SaldoTotalConsolidado)</strong>
+                <small class="of-kpi-sub">Soma das contas bancárias conectadas (BRL)</small>
+            </div>
+            <div class="card of-kpi-card">
+                <span class="of-kpi-label">Bancos Vinculados</span>
+                <strong class="of-kpi-value">@_resumo.TotalBancosConectados</strong>
+                <small class="of-kpi-sub">Conexões ativas no InvestProMax</small>
+            </div>
+            <div class="card of-kpi-card">
+                <span class="of-kpi-label">Contas Bancárias</span>
+                <strong class="of-kpi-value">@_resumo.TotalContasBancarias</strong>
+                <small class="of-kpi-sub">Conta corrente, poupança e pagamento</small>
+            </div>
+        </section>
+
+        <section class="of-section">
+            <div class="of-section-head">
+                <div>
+                    <h2>Meus Bancos Vinculados</h2>
+                    <p>Instituições conectadas ao seu usuário com os saldos em conta atualizados via Pluggy.</p>
+                </div>
+            </div>
+
+            @if (_resumo.Conexoes.Count == 0)
+            {
+                <div class="card state-card">
+                    <div class="empty-icon"><Icon Name="bank" Size="28" /></div>
+                    <h2>Nenhum banco vinculado ainda</h2>
+                    <p>
+                        Conecte seus bancos no portal <strong>meu.pluggy.ai</strong> e clique em
+                        <strong>Vincular banco</strong> para autorizar o acesso e visualizar seus saldos em conta aqui.
+                    </p>
+                    <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
+                        <button type="button" class="btn btn-primary" @onclick="() => IniciarConexaoWidgetAsync(ObterConnectorIdPadrao() ?? 200)" disabled="@_conectando">
+                            <Icon Name="plus" Size="16" /><span>Vincular primeiro banco</span>
+                        </button>
+                        <button type="button" class="btn btn-secondary" @onclick="AbrirModalItemManual" disabled="@_conectando">
+                            <Icon Name="link" Size="16" /><span>Vincular por Item ID</span>
+                        </button>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="of-banks-grid">
+                    @foreach (var conexao in _resumo.Conexoes)
+                    {
+                        <article class="card of-bank-card">
+                            <header class="of-bank-header">
+                                <div class="of-bank-identity">
+                                    <div class="of-bank-logo" style="@ObterEstiloBordaLogo(conexao.CorPrimaria)">
+                                        @if (!string.IsNullOrWhiteSpace(conexao.ImagemUrl))
+                                        {
+                                            <img src="@conexao.ImagemUrl" alt="@conexao.NomeExibicao" />
+                                        }
+                                        else
+                                        {
+                                            <Icon Name="bank" Size="22" />
+                                        }
+                                    </div>
+                                    <div class="of-bank-title-wrap">
+                                        <div class="of-bank-title-row">
+                                            <h3>@conexao.NomeExibicao</h3>
+                                            <button type="button" class="icon-btn" title="Definir nome/apelido do banco" @onclick="() => AbrirModalApelido(conexao)">
+                                                <Icon Name="edit" Size="14" />
+                                            </button>
+                                            <span class="badge @ObterClasseStatus(conexao.Status)">@TraduzirStatus(conexao.Status)</span>
+                                        </div>
+                                        <div class="of-bank-meta">
+                                            <span>Conector: <strong>@conexao.ConectorNome</strong></span>
+                                            <span>•</span>
+                                            <span>Atualizado em: <strong>@DataHoraHelper.FormatarDataHoraBrasilia(conexao.UltimaSincronizacaoUtc)</strong></span>
+                                            @if (conexao.ConsentimentoExpiraEmUtc.HasValue)
+                                            {
+                                                <span>•</span>
+                                                <span>Consentimento até: <strong>@DataHoraHelper.FormatarDataHoraBrasilia(conexao.ConsentimentoExpiraEmUtc)</strong></span>
+                                            }
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="of-bank-right">
+                                    <div class="of-bank-total">
+                                        <span>Saldo no banco</span>
+                                        <strong>@FormatarMoeda(conexao.SaldoTotalEmConta)</strong>
+                                    </div>
+                                    <div class="row-actions">
+                                        <button type="button" title="Reautorizar / atualizar conexão no widget" @onclick="() => ReautorizarConexaoAsync(conexao)" disabled="@_conectando">
+                                            <Icon Name="refresh" Size="14" />
+                                        </button>
+                                        <button type="button" class="danger" title="Desvincular banco" @onclick="() => AbrirModalRemover(conexao)">
+                                            <Icon Name="trash" Size="14" />
+                                        </button>
+                                    </div>
+                                </div>
+                            </header>
+
+                            @if (!string.IsNullOrWhiteSpace(conexao.ErroConsultaContas))
+                            {
+                                <div class="alerta-erro" style="margin: 12px 0 0;">@conexao.ErroConsultaContas</div>
+                            }
+
+                            @if (conexao.Contas.Count == 0)
+                            {
+                                <div class="of-empty-accounts">
+                                    Nenhuma conta bancária (corrente/poupança/pagamento) retornada para esta conexão.
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="of-accounts-list">
+                                    @foreach (var conta in conexao.Contas)
+                                    {
+                                        <div class="of-account-row">
+                                            <div class="of-account-info">
+                                                <div class="of-account-name-row">
+                                                    <strong>@(string.IsNullOrWhiteSpace(conta.NomeMarketing) ? conta.Nome : conta.NomeMarketing)</strong>
+                                                    <span class="badge badge-neutral">@TraduzirSubtipoConta(conta.Subtipo)</span>
+                                                </div>
+                                                <div class="of-account-sub">
+                                                    @if (!string.IsNullOrWhiteSpace(conta.AgenciaConta))
+                                                    {
+                                                        <span>Ag/Conta: @conta.AgenciaConta</span>
+                                                    }
+                                                    else if (!string.IsNullOrWhiteSpace(conta.Numero))
+                                                    {
+                                                        <span>Número: @conta.Numero</span>
+                                                    }
+                                                    @if (conta.SaldoInvestidoAutomatico is > 0)
+                                                    {
+                                                        <span>• Aplicação automática: @FormatarMoeda(conta.SaldoInvestidoAutomatico.Value, conta.Moeda)</span>
+                                                    }
+                                                </div>
+                                            </div>
+                                            <div class="of-account-balance">
+                                                <strong>@FormatarMoeda(conta.Saldo, conta.Moeda)</strong>
+                                                @if (conta.SaldoContabil.HasValue && conta.SaldoContabil.Value != conta.Saldo)
+                                                {
+                                                    <small>Contábil: @FormatarMoeda(conta.SaldoContabil.Value, conta.Moeda)</small>
+                                                }
+                                            </div>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        </article>
+                    }
+                </div>
+            }
+        </section>
+
+        <section class="of-section">
+            <div class="of-section-head">
+                <div>
+                    <h2>Bancos e Conectores Disponíveis no Open Finance</h2>
+                    <p>
+                        No modo pessoal <strong>Meu Pluggy</strong>, você conecta seus bancos em
+                        <a href="https://meu.pluggy.ai" target="_blank" rel="noopener noreferrer">meu.pluggy.ai</a>
+                        e depois os vincula aqui usando o conector habilitado na sua conta Pluggy.
+                    </p>
+                </div>
+            </div>
+
+            @if (_resumo.ConectoresDisponiveis.Count == 0)
+            {
+                <div class="card" style="padding: 18px; color: var(--muted);">
+                    Nenhum conector disponível retornado pela Pluggy para esta aplicação.
+                </div>
+            }
+            else
+            {
+                <div class="of-connectors-grid">
+                    @foreach (var conector in _resumo.ConectoresDisponiveis)
+                    {
+                        <div class="card of-connector-card">
+                            <div class="of-connector-top">
+                                <div class="of-bank-logo" style="@ObterEstiloBordaLogo(conector.CorPrimaria)">
+                                    @if (!string.IsNullOrWhiteSpace(conector.ImagemUrl))
+                                    {
+                                        <img src="@conector.ImagemUrl" alt="@conector.Nome" />
+                                    }
+                                    else
+                                    {
+                                        <Icon Name="bank" Size="20" />
+                                    }
+                                </div>
+                                <div style="min-width: 0; flex: 1;">
+                                    <div class="of-connector-title-row">
+                                        <strong>@conector.Nome</strong>
+                                        @if (conector.EhMeuPluggy)
+                                        {
+                                            <span class="badge badge-positive">Meu Pluggy</span>
+                                        }
+                                        else if (conector.EhOpenFinance)
+                                        {
+                                            <span class="badge badge-info">Open Finance</span>
+                                        }
+                                    </div>
+                                    <small style="color: var(--muted); display: block;">
+                                        ID #@conector.Id • Status: @(conector.StatusSaude ?? "ONLINE")
+                                    </small>
+                                </div>
+                            </div>
+
+                            @if (conector.EhMeuPluggy)
+                            {
+                                <p class="of-connector-desc">
+                                    Espelha com segurança os bancos autorizados por você no portal Meu Pluggy (atualização diária automática).
+                                    Caso tenha múltiplos bancos no Meu Pluggy, vincule cada um e dê um apelido no card acima.
+                                </p>
+                            }
+                            else if (conector.Produtos.Count > 0)
+                            {
+                                <p class="of-connector-desc">
+                                    Produtos: @string.Join(", ", conector.Produtos.Take(4))
+                                </p>
+                            }
+
+                            <button type="button" class="btn btn-secondary" style="width: 100%; justify-content: center;"
+                                    @onclick="() => IniciarConexaoWidgetAsync(conector.Id)" disabled="@_conectando">
+                                <Icon Name="plus" Size="15" /><span>Vincular via @conector.Nome</span>
+                            </button>
+                        </div>
+                    }
+                </div>
+            }
+        </section>
+    }
+}
+
+@if (_modalCredenciaisAberto && _resumo?.Credencial is not null)
+{
+    <div class="overlay modal-overlay" @onclick="FecharModalCredenciais">
+        <div class="modal" @onclick:stopPropagation="true" style="max-width: 500px;">
+            <div class="modal-head">
+                <div>
+                    <h2>Credenciais Pluggy</h2>
+                    <p>Suas chaves pessoais são armazenadas com criptografia AES-256-GCM</p>
+                </div>
+                <button type="button" class="icon-btn" @onclick="FecharModalCredenciais"><Icon Name="close" Size="16" /></button>
+            </div>
+            <div class="modal-body" style="padding: 20px; display: flex; flex-direction: column; gap: 14px;">
+                @if (!string.IsNullOrWhiteSpace(_erroCredencialModal))
+                {
+                    <div class="alerta-erro">@_erroCredencialModal</div>
+                }
+
+                @if (_confirmandoRemocaoCredencial)
+                {
+                    <div class="of-wizard-callout">
+                        <strong>Atenção:</strong> remover suas credenciais da Pluggy também apagará todos os bancos vinculados no InvestProMax (sem revogar nada na Pluggy). Deseja confirmar?
+                    </div>
+                }
+                else if (_substituindoCredencial)
+                {
+                    <div class="of-wizard-callout">
+                        <strong>Aviso:</strong> se você informar um <strong>Client ID diferente</strong> do atual, os bancos já vinculados no InvestProMax serão removidos (os Items pertencem à aplicação antiga).
+                    </div>
+                    <label class="field">
+                        <span>Novo Client ID</span>
+                        <input type="text" @bind="_clientIdModal" maxlength="100" placeholder="Client ID da aplicação Pluggy" autocomplete="off" />
+                    </label>
+                    <label class="field">
+                        <span>Novo Client Secret</span>
+                        <input type="password" @bind="_clientSecretModal" maxlength="200" placeholder="pluggy_sk_..." autocomplete="new-password" />
+                    </label>
+                }
+                else
+                {
+                    <div class="of-cred-summary">
+                        <div>
+                            <span>Client ID</span>
+                            <strong>@_resumo.Credencial.ClientId</strong>
+                        </div>
+                        <div>
+                            <span>Client Secret</span>
+                            <code>@_resumo.Credencial.ClientSecretMascarado</code>
+                        </div>
+                        <div>
+                            <span>Última atualização</span>
+                            <small>@DataHoraHelper.FormatarDataHoraBrasilia(_resumo.Credencial.AtualizadoEmUtc)</small>
+                        </div>
+                    </div>
+                }
+            </div>
+            <div class="modal-foot">
+                @if (_confirmandoRemocaoCredencial)
+                {
+                    <button type="button" class="btn btn-secondary" @onclick="() => _confirmandoRemocaoCredencial = false" disabled="@_salvandoCredencial">Cancelar</button>
+                    <button type="button" class="btn btn-danger" @onclick="RemoverCredenciaisAsync" disabled="@_salvandoCredencial">
+                        @(_salvandoCredencial ? "Removendo..." : "Confirmar remoção")
+                    </button>
+                }
+                else if (_substituindoCredencial)
+                {
+                    <button type="button" class="btn btn-secondary" @onclick="() => _substituindoCredencial = false" disabled="@_salvandoCredencial">Voltar</button>
+                    <button type="button" class="btn btn-primary" @onclick="SalvarCredenciaisModalAsync" disabled="@_salvandoCredencial">
+                        @(_salvandoCredencial ? "Validando..." : "Validar e substituir")
+                    </button>
+                }
+                else
+                {
+                    <button type="button" class="btn btn-danger" @onclick="() => _confirmandoRemocaoCredencial = true">Remover</button>
+                    <button type="button" class="btn btn-secondary" @onclick="IniciarSubstituicaoCredencial">Substituir</button>
+                    <button type="button" class="btn btn-primary" @onclick="FecharModalCredenciais">Fechar</button>
+                }
+            </div>
+        </div>
+    </div>
 }
 
 @if (_conexaoEditandoApelido is not null)
@@ -380,8 +649,23 @@ else if (_resumo is not null)
     private bool _carregando = true;
     private bool _conectando;
     private bool _salvandoModal;
+    private bool _salvandoCredencial;
     private string? _mensagemErro;
     private string? _mensagemSucesso;
+
+    private bool _exibirAssistente;
+    private bool _assistenteFechadoManual;
+    private int _etapaAssistente = 1;
+    private string _clientIdForm = string.Empty;
+    private string _clientSecretForm = string.Empty;
+    private string? _erroCredencialForm;
+
+    private bool _modalCredenciaisAberto;
+    private bool _substituindoCredencial;
+    private bool _confirmandoRemocaoCredencial;
+    private string _clientIdModal = string.Empty;
+    private string _clientSecretModal = string.Empty;
+    private string? _erroCredencialModal;
 
     private ConexaoOpenFinanceResponse? _conexaoEditandoApelido;
     private string _apelidoEditado = string.Empty;
@@ -409,6 +693,18 @@ else if (_resumo is not null)
         try
         {
             _resumo = await ApiClient.ObterResumoOpenFinanceAsync();
+            if (_resumo.ServidorConfigurado)
+            {
+                if (!_resumo.Configurado)
+                {
+                    _exibirAssistente = true;
+                }
+                else if (_resumo.Conexoes.Count == 0 && !_assistenteFechadoManual)
+                {
+                    _exibirAssistente = true;
+                    _etapaAssistente = 6;
+                }
+            }
         }
         catch (ApiException ex)
         {
@@ -428,6 +724,181 @@ else if (_resumo is not null)
             _carregando = false;
         }
     }
+
+    private void SelecionarEtapaAssistente(int etapa)
+    {
+        _etapaAssistente = Math.Clamp(etapa, 1, 6);
+        _erroCredencialForm = null;
+    }
+
+    private void AlternarAssistente()
+    {
+        _exibirAssistente = !_exibirAssistente;
+        if (!_exibirAssistente)
+        {
+            _assistenteFechadoManual = true;
+        }
+        else if (_resumo?.Configurado == true && _resumo.Conexoes.Count == 0)
+        {
+            _etapaAssistente = 6;
+        }
+    }
+
+    private void FecharAssistente()
+    {
+        _exibirAssistente = false;
+        _assistenteFechadoManual = true;
+    }
+
+    private async Task SalvarCredenciaisAssistenteAsync()
+    {
+        _erroCredencialForm = null;
+        _mensagemSucesso = null;
+
+        if (string.IsNullOrWhiteSpace(_clientIdForm) || string.IsNullOrWhiteSpace(_clientSecretForm))
+        {
+            _erroCredencialForm = "Informe o Client ID e o Client Secret.";
+            return;
+        }
+
+        _salvandoCredencial = true;
+        try
+        {
+            await ApiClient.SalvarCredencialPluggyAsync(new SalvarCredencialPluggyRequest(_clientIdForm, _clientSecretForm));
+            _clientSecretForm = string.Empty;
+            _mensagemSucesso = "Credenciais Pluggy validadas e salvas com criptografia!";
+            await CarregarAsync();
+            _etapaAssistente = 6;
+            _exibirAssistente = true;
+        }
+        catch (ApiException ex)
+        {
+            if (ex.EhNaoAutorizado)
+            {
+                Navegacao.NavigateTo("/login");
+                return;
+            }
+            _erroCredencialForm = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            _erroCredencialForm = $"Erro ao validar credenciais: {ex.Message}";
+        }
+        finally
+        {
+            _salvandoCredencial = false;
+        }
+    }
+
+    private void AbrirModalCredenciais()
+    {
+        _erroCredencialModal = null;
+        _substituindoCredencial = false;
+        _confirmandoRemocaoCredencial = false;
+        _clientIdModal = _resumo?.Credencial?.ClientId ?? string.Empty;
+        _clientSecretModal = string.Empty;
+        _modalCredenciaisAberto = true;
+    }
+
+    private void FecharModalCredenciais()
+    {
+        _modalCredenciaisAberto = false;
+        _substituindoCredencial = false;
+        _confirmandoRemocaoCredencial = false;
+        _clientSecretModal = string.Empty;
+    }
+
+    private void IniciarSubstituicaoCredencial()
+    {
+        _erroCredencialModal = null;
+        _clientIdModal = _resumo?.Credencial?.ClientId ?? string.Empty;
+        _clientSecretModal = string.Empty;
+        _substituindoCredencial = true;
+    }
+
+    private async Task SalvarCredenciaisModalAsync()
+    {
+        _erroCredencialModal = null;
+        _mensagemSucesso = null;
+
+        if (string.IsNullOrWhiteSpace(_clientIdModal) || string.IsNullOrWhiteSpace(_clientSecretModal))
+        {
+            _erroCredencialModal = "Informe o Client ID e o Client Secret.";
+            return;
+        }
+
+        _salvandoCredencial = true;
+        try
+        {
+            await ApiClient.SalvarCredencialPluggyAsync(new SalvarCredencialPluggyRequest(_clientIdModal, _clientSecretModal));
+            _modalCredenciaisAberto = false;
+            _substituindoCredencial = false;
+            _clientSecretModal = string.Empty;
+            _mensagemSucesso = "Credenciais Pluggy atualizadas com sucesso!";
+            await CarregarAsync();
+        }
+        catch (ApiException ex)
+        {
+            if (ex.EhNaoAutorizado)
+            {
+                Navegacao.NavigateTo("/login");
+                return;
+            }
+            _erroCredencialModal = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            _erroCredencialModal = $"Erro ao validar credenciais: {ex.Message}";
+        }
+        finally
+        {
+            _salvandoCredencial = false;
+        }
+    }
+
+    private async Task RemoverCredenciaisAsync()
+    {
+        _erroCredencialModal = null;
+        _mensagemSucesso = null;
+        _salvandoCredencial = true;
+
+        try
+        {
+            await ApiClient.RemoverCredencialPluggyAsync();
+            _modalCredenciaisAberto = false;
+            _confirmandoRemocaoCredencial = false;
+            _clientIdForm = string.Empty;
+            _clientSecretForm = string.Empty;
+            _etapaAssistente = 1;
+            _exibirAssistente = true;
+            _mensagemSucesso = "Credenciais Pluggy e vínculos locais removidos.";
+            await CarregarAsync();
+        }
+        catch (ApiException ex)
+        {
+            if (ex.EhNaoAutorizado)
+            {
+                Navegacao.NavigateTo("/login");
+                return;
+            }
+            _erroCredencialModal = ex.Message;
+        }
+        finally
+        {
+            _salvandoCredencial = false;
+        }
+    }
+
+    private static string ObterTituloEtapa(int etapa) => etapa switch
+    {
+        1 => "Criar conta na Pluggy",
+        2 => "Criar aplicação e copiar chaves",
+        3 => "Criar conta no Meu Pluggy",
+        4 => "Conectar seus bancos no Meu Pluggy",
+        5 => "Informar Client ID e Client Secret",
+        6 => "Vincular a conta MeuPluggy",
+        _ => string.Empty
+    };
 
     private int? ObterConnectorIdPadrao() =>
         _resumo?.ConectoresDisponiveis.FirstOrDefault(c => c.EhMeuPluggy)?.Id
@@ -490,6 +961,8 @@ else if (_resumo is not null)
         try
         {
             var registrada = await ApiClient.RegistrarConexaoOpenFinanceAsync(new RegistrarConexaoOpenFinanceRequest(itemId));
+            _exibirAssistente = false;
+            _assistenteFechadoManual = true;
             _mensagemSucesso = $"Conexão \"{registrada.NomeExibicao}\" vinculada com sucesso!";
             await CarregarAsync();
         }
@@ -588,6 +1061,8 @@ else if (_resumo is not null)
             var registrada = await ApiClient.RegistrarConexaoOpenFinanceAsync(
                 new RegistrarConexaoOpenFinanceRequest(_itemIdManual.Trim(), _apelidoManual));
             _modalItemManualAberto = false;
+            _exibirAssistente = false;
+            _assistenteFechadoManual = true;
             _mensagemSucesso = $"Banco \"{registrada.NomeExibicao}\" vinculado com sucesso!";
             await CarregarAsync();
         }

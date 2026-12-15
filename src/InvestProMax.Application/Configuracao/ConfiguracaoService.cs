@@ -29,6 +29,7 @@ public sealed class ConfiguracaoService : IConfiguracaoService
     private readonly IUsuarioLogado _usuarioLogado;
     private readonly IMongoBackupService? _mongoBackupService;
     private readonly IConexaoOpenFinanceRepository? _conexaoOpenFinanceRepository;
+    private readonly ICredencialPluggyRepository? _credencialPluggyRepository;
 
     public ConfiguracaoService(
         IPapelRepository papelRepository,
@@ -36,7 +37,8 @@ public sealed class ConfiguracaoService : IConfiguracaoService
         IContaRepository contaRepository,
         IUsuarioLogado usuarioLogado,
         IMongoBackupService? mongoBackupService = null,
-        IConexaoOpenFinanceRepository? conexaoOpenFinanceRepository = null)
+        IConexaoOpenFinanceRepository? conexaoOpenFinanceRepository = null,
+        ICredencialPluggyRepository? credencialPluggyRepository = null)
     {
         _papelRepository = papelRepository;
         _ativoRepository = ativoRepository;
@@ -44,6 +46,7 @@ public sealed class ConfiguracaoService : IConfiguracaoService
         _usuarioLogado = usuarioLogado;
         _mongoBackupService = mongoBackupService;
         _conexaoOpenFinanceRepository = conexaoOpenFinanceRepository;
+        _credencialPluggyRepository = credencialPluggyRepository;
     }
 
     public async Task ZerarCarteiraAsync(CancellationToken ct = default)
@@ -73,6 +76,10 @@ public sealed class ConfiguracaoService : IConfiguracaoService
         if (_conexaoOpenFinanceRepository is not null)
         {
             await _conexaoOpenFinanceRepository.ZerarDoUsuarioAsync(usuarioId, ct);
+        }
+        if (_credencialPluggyRepository is not null)
+        {
+            await _credencialPluggyRepository.ZerarDoUsuarioAsync(usuarioId, ct);
         }
     }
 }

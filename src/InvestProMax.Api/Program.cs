@@ -13,6 +13,7 @@ using InvestProMax.Infrastructure;
 using InvestProMax.Infrastructure.Auth;
 using InvestProMax.Infrastructure.Persistence;
 using InvestProMax.Infrastructure.Persistence.Seed;
+using InvestProMax.Infrastructure.Seguranca;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
@@ -56,6 +57,21 @@ if (Encoding.UTF8.GetByteCount(jwtOptions.ChaveSecreta) < 32)
 {
     throw new InvalidOperationException(
         "Jwt:ChaveSecreta precisa ter pelo menos 32 bytes (256 bits) para HS256 — seção 7.");
+}
+
+var openFinanceOptions = builder.Configuration
+    .GetSection(OpenFinanceOptions.SecaoConfiguracao)
+    .Get<OpenFinanceOptions>() ?? new OpenFinanceOptions();
+
+if (!string.IsNullOrWhiteSpace(openFinanceOptions.ChaveCriptografia))
+{
+    var bufferChave = new byte[32];
+    if (!Convert.TryFromBase64String(openFinanceOptions.ChaveCriptografia.Trim(), bufferChave, out var bytesEscritos) ||
+        bytesEscritos != 32)
+    {
+        throw new InvalidOperationException(
+            "OpenFinance:ChaveCriptografia precisa ser base64 de exatamente 32 bytes (AES-256).");
+    }
 }
 
 // --- Integração com n8n e Cotações Automáticas (Fase 3) ---

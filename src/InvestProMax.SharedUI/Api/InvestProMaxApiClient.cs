@@ -327,6 +327,15 @@ public sealed class InvestProMaxApiClient : IInvestProMaxApiClient
     public Task<ResumoOpenFinanceResponse> ObterResumoOpenFinanceAsync(CancellationToken ct = default) =>
         ObterAsync<ResumoOpenFinanceResponse>("api/open-finance/resumo", ct);
 
+    public Task<CredencialPluggyResponse> ObterCredencialPluggyAsync(CancellationToken ct = default) =>
+        ObterAsync<CredencialPluggyResponse>("api/open-finance/credenciais", ct);
+
+    public Task<CredencialPluggyResponse> SalvarCredencialPluggyAsync(SalvarCredencialPluggyRequest request, CancellationToken ct = default) =>
+        EnviarJsonAsync<CredencialPluggyResponse>(HttpMethod.Put, "api/open-finance/credenciais", request, ct);
+
+    public Task RemoverCredencialPluggyAsync(CancellationToken ct = default) =>
+        EnviarSemRespostaAsync(HttpMethod.Delete, "api/open-finance/credenciais", null, ct);
+
     public Task<ConnectTokenResponse> CriarConnectTokenOpenFinanceAsync(ConnectTokenRequest? request = null, CancellationToken ct = default) =>
         EnviarJsonAsync<ConnectTokenResponse>(HttpMethod.Post, "api/open-finance/connect-token", request ?? new ConnectTokenRequest(), ct);
 

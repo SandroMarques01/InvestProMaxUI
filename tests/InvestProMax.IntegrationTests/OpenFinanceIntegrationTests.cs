@@ -1,13 +1,17 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using FluentAssertions;
 using InvestProMax.Application.Auth;
+using InvestProMax.Application.Common.Exceptions;
 using InvestProMax.Application.Common.Interfaces;
 using InvestProMax.Application.OpenFinance;
 using InvestProMax.Domain.Entidades;
 using InvestProMax.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
@@ -21,18 +25,58 @@ public class OpenFinanceIntegrationTests : IClassFixture<OpenFinanceIntegrationT
     public OpenFinanceIntegrationTests(OpenFinanceWebFactory fabrica) => _fabrica = fabrica;
 
     [Fact]
-    public async Task Fluxo_completo_e_isolamento_por_usuario_devem_funcionar()
+    public async Task Fluxo_completo_credenciais_por_usuario_e_isolamento_devem_funcionar()
     {
-        var (_, clienteA) = await CriarUsuarioAutenticadoAsync("of_user_a");
+        var (usuarioA, clienteA) = await CriarUsuarioAutenticadoAsync("of_user_a");
         var (_, clienteB) = await CriarUsuarioAutenticadoAsync("of_user_b");
 
-        // 1. Connect token
+        // 1. Sem credencial: resumo Configurado=false e connect-token retorna 422
+        var resumoInicialA = await clienteA.GetFromJsonAsync<ResumoOpenFinanceResponse>("/api/open-finance/resumo");
+        resumoInicialA!.ServidorConfigurado.Should().BeTrue();
+        resumoInicialA.Configurado.Should().BeFalse();
+
+        var tokenSemCred = await clienteA.PostAsJsonAsync("/api/open-finance/connect-token", new ConnectTokenRequest());
+        tokenSemCred.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+
+        // 2. PUT credencial inválida -> 422
+        var putInvalido = await clienteA.PutAsJsonAsync(
+            "/api/open-finance/credenciais",
+            new SalvarCredencialPluggyRequest("cid-a", "invalido"));
+        putInvalido.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+
+        // 3. PUT credencial válida -> 200 com secret mascarado (nunca o valor original)
+        const string secretRealA = "pluggy_sk_segredo_valido_9876";
+        var putValido = await clienteA.PutAsJsonAsync(
+            "/api/open-finance/credenciais",
+            new SalvarCredencialPluggyRequest("cid-a", secretRealA));
+        putValido.StatusCode.Should().Be(HttpStatusCode.OK);
+        var credResp = await putValido.Content.ReadFromJsonAsync<CredencialPluggyResponse>();
+        credResp!.Cadastrada.Should().BeTrue();
+        credResp.ClientId.Should().Be("cid-a");
+        credResp.ClientSecretMascarado.Should().Be("pluggy_sk_••••••••9876");
+        credResp.ClientSecretMascarado.Should().NotContain("segredo_valido");
+
+        // Verifica que o valor salvo no banco começa com v1: e não contém o secret em texto puro
+        using (var scope = _fabrica.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<InvestProMaxDbContext>();
+            var salva = await db.CredenciaisPluggy.FirstOrDefaultAsync(c => c.UsuarioId == usuarioA.Id);
+            salva.Should().NotBeNull();
+            salva!.ClientSecretCriptografado.Should().StartWith("v1:");
+            salva.ClientSecretCriptografado.Should().NotContain(secretRealA);
+        }
+
+        // Usuário B continua sem credenciais
+        var credB = await clienteB.GetFromJsonAsync<CredencialPluggyResponse>("/api/open-finance/credenciais");
+        credB!.Cadastrada.Should().BeFalse();
+
+        // 4. Connect token do usuário A agora funciona
         var tokenResp = await clienteA.PostAsJsonAsync("/api/open-finance/connect-token", new ConnectTokenRequest());
         tokenResp.StatusCode.Should().Be(HttpStatusCode.OK);
         var tokenBody = await tokenResp.Content.ReadFromJsonAsync<ConnectTokenResponse>();
         tokenBody!.AccessToken.Should().Be("fake-connect-token");
 
-        // 2. Registrar conexão do usuário A
+        // 5. Registrar conexão do usuário A
         var regResp = await clienteA.PostAsJsonAsync(
             "/api/open-finance/conexoes",
             new RegistrarConexaoOpenFinanceRequest("item-nubank-a", "Nubank"));
@@ -41,7 +85,7 @@ public class OpenFinanceIntegrationTests : IClassFixture<OpenFinanceIntegrationT
         conexaoA!.NomeExibicao.Should().Be("Nubank");
         conexaoA.SaldoTotalEmConta.Should().Be(2500.75m);
 
-        // 3. Resumo do usuário A mostra banco e saldos; resumo do usuário B está vazio
+        // 6. Resumo do usuário A mostra banco e saldos; resumo do usuário B está não configurado e vazio
         var resumoA = await clienteA.GetFromJsonAsync<ResumoOpenFinanceResponse>("/api/open-finance/resumo");
         resumoA!.Configurado.Should().BeTrue();
         resumoA.TotalBancosConectados.Should().Be(1);
@@ -49,10 +93,11 @@ public class OpenFinanceIntegrationTests : IClassFixture<OpenFinanceIntegrationT
         resumoA.SaldoTotalConsolidado.Should().Be(2500.75m);
 
         var resumoB = await clienteB.GetFromJsonAsync<ResumoOpenFinanceResponse>("/api/open-finance/resumo");
-        resumoB!.TotalBancosConectados.Should().Be(0);
+        resumoB!.Configurado.Should().BeFalse();
+        resumoB.TotalBancosConectados.Should().Be(0);
         resumoB.SaldoTotalConsolidado.Should().Be(0m);
 
-        // 4. Usuário B não consegue editar apelido, pedir connect-token nem remover conexão do Usuário A
+        // 7. Usuário B não consegue editar apelido, pedir connect-token nem remover conexão do Usuário A
         var apelidoB = await clienteB.PutAsJsonAsync(
             $"/api/open-finance/conexoes/{conexaoA.Id}/apelido",
             new AtualizarApelidoConexaoRequest("Hackeado"));
@@ -61,12 +106,12 @@ public class OpenFinanceIntegrationTests : IClassFixture<OpenFinanceIntegrationT
         var tokenItemB = await clienteB.PostAsJsonAsync(
             "/api/open-finance/connect-token",
             new ConnectTokenRequest(ItemId: conexaoA.ItemId));
-        tokenItemB.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        tokenItemB.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
 
         var deleteB = await clienteB.DeleteAsync($"/api/open-finance/conexoes/{conexaoA.Id}");
         deleteB.StatusCode.Should().Be(HttpStatusCode.NotFound);
 
-        // 5. Usuário A edita apelido e remove sua conexão
+        // 8. Usuário A edita apelido e depois remove suas credenciais (zera conexões locais)
         var apelidoA = await clienteA.PutAsJsonAsync(
             $"/api/open-finance/conexoes/{conexaoA.Id}/apelido",
             new AtualizarApelidoConexaoRequest("NuConta"));
@@ -74,8 +119,12 @@ public class OpenFinanceIntegrationTests : IClassFixture<OpenFinanceIntegrationT
         var atualizada = await apelidoA.Content.ReadFromJsonAsync<ConexaoOpenFinanceResponse>();
         atualizada!.NomeExibicao.Should().Be("NuConta");
 
-        var deleteA = await clienteA.DeleteAsync($"/api/open-finance/conexoes/{conexaoA.Id}?revogarNaPluggy=false");
-        deleteA.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        var delCredA = await clienteA.DeleteAsync("/api/open-finance/credenciais");
+        delCredA.StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        var resumoPosDeleteA = await clienteA.GetFromJsonAsync<ResumoOpenFinanceResponse>("/api/open-finance/resumo");
+        resumoPosDeleteA!.Configurado.Should().BeFalse();
+        resumoPosDeleteA.TotalBancosConectados.Should().Be(0);
     }
 
     private async Task<(Usuario Usuario, HttpClient Cliente)> CriarUsuarioAutenticadoAsync(string nomeUsuario)
@@ -109,9 +158,19 @@ public class OpenFinanceIntegrationTests : IClassFixture<OpenFinanceIntegrationT
 
     public sealed class OpenFinanceWebFactory : CustomWebApplicationFactory
     {
+        private readonly string _chaveTeste = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             base.ConfigureWebHost(builder);
+            builder.UseSetting("OpenFinance:ChaveCriptografia", _chaveTeste);
+            builder.ConfigureAppConfiguration((_, config) =>
+            {
+                config.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["OpenFinance:ChaveCriptografia"] = _chaveTeste
+                });
+            });
             builder.ConfigureServices(services =>
             {
                 services.RemoveAll<IOpenFinanceProvider>();
@@ -122,33 +181,53 @@ public class OpenFinanceIntegrationTests : IClassFixture<OpenFinanceIntegrationT
 
     private sealed class FakeOpenFinanceProvider : IOpenFinanceProvider
     {
-        public bool EstaConfigurado => true;
+        public Task ValidarCredenciaisAsync(PluggyCredenciais credenciais, CancellationToken ct = default)
+        {
+            if (string.Equals(credenciais.ClientSecret, "invalido", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new RegraDeNegocioException("Client ID ou Client Secret inválidos na Pluggy.");
+            }
+
+            return Task.CompletedTask;
+        }
 
         public Task<string> CriarConnectTokenAsync(
+            PluggyCredenciais credenciais,
             Guid usuarioId,
             string? itemId = null,
             string? oauthRedirectUri = null,
             CancellationToken ct = default) =>
             Task.FromResult("fake-connect-token");
 
-        public Task<IReadOnlyList<ConectorOpenFinanceDto>> ListarConectoresDisponiveisAsync(CancellationToken ct = default) =>
+        public Task<IReadOnlyList<ConectorOpenFinanceDto>> ListarConectoresDisponiveisAsync(
+            PluggyCredenciais credenciais,
+            CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<ConectorOpenFinanceDto>>(
             [
                 new ConectorOpenFinanceDto(200, "MeuPluggy", "PERSONAL_BANK", true, true, null, "ef294b", "https://meu.pluggy.ai/", "ONLINE", ["ACCOUNTS"])
             ]);
 
-        public Task<PluggyItemSnapshot?> ObterItemAsync(string itemId, CancellationToken ct = default) =>
+        public Task<PluggyItemSnapshot?> ObterItemAsync(
+            PluggyCredenciais credenciais,
+            string itemId,
+            CancellationToken ct = default) =>
             Task.FromResult<PluggyItemSnapshot?>(new PluggyItemSnapshot(
                 itemId, 200, "MeuPluggy", null, "ef294b", "UPDATED", "SUCCESS", DateTime.UtcNow, null));
 
-        public Task<IReadOnlyList<ContaBancariaOpenFinanceDto>> ListarContasBancariasAsync(string itemId, CancellationToken ct = default) =>
+        public Task<IReadOnlyList<ContaBancariaOpenFinanceDto>> ListarContasBancariasAsync(
+            PluggyCredenciais credenciais,
+            string itemId,
+            CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<ContaBancariaOpenFinanceDto>>(
             [
                 new ContaBancariaOpenFinanceDto(
                     "acc-1", "Conta Corrente", "NuConta", "CHECKING_ACCOUNT", "1234-5", "0001/1234-5", "BRL", 2500.75m, 2500.75m, null, "Titular Teste")
             ]);
 
-        public Task RemoverItemAsync(string itemId, CancellationToken ct = default) =>
+        public Task RemoverItemAsync(
+            PluggyCredenciais credenciais,
+            string itemId,
+            CancellationToken ct = default) =>
             Task.CompletedTask;
     }
 }

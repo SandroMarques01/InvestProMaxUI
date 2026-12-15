@@ -156,5 +156,26 @@ public class ConfiguracaoServiceTests
 
         openFinanceRepo.Verify(r => r.ZerarDoUsuarioAsync(_usuarioId, It.IsAny<CancellationToken>()), Times.Once);
     }
+
+    [Fact]
+    public async Task ZerarBaseAsync_com_repositorio_credencial_pluggy_tambem_zera_credencial_do_usuario()
+    {
+        var credencialRepo = new Mock<ICredencialPluggyRepository>(MockBehavior.Strict);
+        _papelRepository.Setup(r => r.ZerarCarteiraDoUsuarioAsync(_usuarioId, It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        _ativoRepository.Setup(r => r.ZerarPatrimonioDoUsuarioAsync(_usuarioId, It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        _contaRepository.Setup(r => r.ZerarContasDoUsuarioAsync(_usuarioId, It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        credencialRepo.Setup(r => r.ZerarDoUsuarioAsync(_usuarioId, It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+
+        var sut = new ConfiguracaoService(
+            _papelRepository.Object,
+            _ativoRepository.Object,
+            _contaRepository.Object,
+            _usuarioLogado.Object,
+            credencialPluggyRepository: credencialRepo.Object);
+
+        await sut.ZerarBaseAsync();
+
+        credencialRepo.Verify(r => r.ZerarDoUsuarioAsync(_usuarioId, It.IsAny<CancellationToken>()), Times.Once);
+    }
 }
 

@@ -22,6 +22,7 @@ public class InvestProMaxDbContext : DbContext
     public DbSet<Pagamento> Pagamentos => Set<Pagamento>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<ConexaoOpenFinance> ConexoesOpenFinance => Set<ConexaoOpenFinance>();
+    public DbSet<CredencialPluggy> CredenciaisPluggy => Set<CredencialPluggy>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

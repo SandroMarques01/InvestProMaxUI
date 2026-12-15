@@ -178,6 +178,7 @@ public sealed class ReplicaSaveChangesInterceptor : SaveChangesInterceptor
             Conta => 2,
             RefreshToken => 2,
             ConexaoOpenFinance => 2,
+            CredencialPluggy => 2,
             PapelSegmento => 3,
             Transacao => 3,
             Dividendo => 3,
@@ -345,6 +346,15 @@ public sealed class ReplicaSaveChangesInterceptor : SaveChangesInterceptor
             UltimaSincronizacaoUtc = NormalizarUtc(cof.UltimaSincronizacaoUtc),
             ConsentimentoExpiraEmUtc = NormalizarUtc(cof.ConsentimentoExpiraEmUtc),
             CriadoEmUtc = NormalizarUtc(cof.CriadoEmUtc)
+        },
+        CredencialPluggy cp => new CredencialPluggy
+        {
+            Id = cp.Id,
+            UsuarioId = cp.UsuarioId,
+            ClientId = cp.ClientId,
+            ClientSecretCriptografado = cp.ClientSecretCriptografado,
+            CriadoEmUtc = NormalizarUtc(cp.CriadoEmUtc),
+            AtualizadoEmUtc = NormalizarUtc(cp.AtualizadoEmUtc)
         },
         _ => null
     };

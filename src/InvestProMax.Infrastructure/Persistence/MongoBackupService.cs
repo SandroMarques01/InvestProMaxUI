@@ -169,6 +169,7 @@ public sealed class MongoBackupService : IMongoBackupService
             await BackupTabelaAsync(_db.Faturas, "Faturas");
             await BackupTabelaAsync(_db.Pagamentos, "Pagamentos");
             await BackupTabelaAsync(_db.ConexoesOpenFinance, "ConexoesOpenFinance");
+            await BackupTabelaAsync(_db.CredenciaisPluggy, "CredenciaisPluggy");
 
             // Registra metadados do backup na collection IPM_HistoricoBackup
             var colHistorico = mongoDb.GetCollection<BsonDocument>("IPM_HistoricoBackup");
@@ -436,6 +437,9 @@ public sealed class MongoBackupService : IMongoBackupService
         await mongoDb.GetCollection<BsonDocument>("IPM_Contas").DeleteManyAsync(filtroContas, ct);
 
         await mongoDb.GetCollection<BsonDocument>("IPM_ConexoesOpenFinance")
+            .DeleteManyAsync(FiltroGuidIgual("UsuarioId", usuarioId), ct);
+
+        await mongoDb.GetCollection<BsonDocument>("IPM_CredenciaisPluggy")
             .DeleteManyAsync(FiltroGuidIgual("UsuarioId", usuarioId), ct);
     }
 

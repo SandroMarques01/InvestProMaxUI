@@ -1,12 +1,13 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using InvestProMax.Application.Common.Exceptions;
 using InvestProMax.Application.OpenFinance;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 namespace InvestProMax.Infrastructure.OpenFinance;
 
@@ -23,34 +24,32 @@ public sealed class PluggyOpenFinanceProvider : IOpenFinanceProvider
     private static readonly SemaphoreSlim AuthLock = new(1, 1);
 
     private readonly HttpClient _http;
-    private readonly PluggyOptions _options;
     private readonly IMemoryCache _cache;
     private readonly ILogger<PluggyOpenFinanceProvider> _logger;
 
     public PluggyOpenFinanceProvider(
         HttpClient http,
-        IOptions<PluggyOptions> options,
         IMemoryCache cache,
         ILogger<PluggyOpenFinanceProvider> logger)
     {
         _http = http;
-        _options = options.Value;
         _cache = cache;
         _logger = logger;
     }
 
-    public bool EstaConfigurado =>
-        !string.IsNullOrWhiteSpace(_options.ClientId) &&
-        !string.IsNullOrWhiteSpace(_options.ClientSecret);
+    public async Task ValidarCredenciaisAsync(PluggyCredenciais credenciais, CancellationToken ct = default)
+    {
+        var cacheKey = ObterChaveCacheApiKey(credenciais);
+        await AutenticarNaPluggyAsync(credenciais, cacheKey, validarExplicitamente: true, ct);
+    }
 
     public async Task<string> CriarConnectTokenAsync(
+        PluggyCredenciais credenciais,
         Guid usuarioId,
         string? itemId = null,
         string? oauthRedirectUri = null,
         CancellationToken ct = default)
     {
-        GarantirConfigurado();
-
         var payload = new PluggyConnectTokenRequest(
             ItemId: string.IsNullOrWhiteSpace(itemId) ? null : itemId.Trim(),
             Options: new PluggyConnectTokenOptions(
@@ -59,6 +58,7 @@ public sealed class PluggyOpenFinanceProvider : IOpenFinanceProvider
                 AvoidDuplicates: string.IsNullOrWhiteSpace(itemId) ? true : null));
 
         var resposta = await EnviarAutenticadoAsync<PluggyConnectTokenResponse>(
+            credenciais,
             HttpMethod.Post,
             "connect_token",
             payload,
@@ -72,17 +72,18 @@ public sealed class PluggyOpenFinanceProvider : IOpenFinanceProvider
         return resposta.AccessToken;
     }
 
-    public async Task<IReadOnlyList<ConectorOpenFinanceDto>> ListarConectoresDisponiveisAsync(CancellationToken ct = default)
+    public async Task<IReadOnlyList<ConectorOpenFinanceDto>> ListarConectoresDisponiveisAsync(
+        PluggyCredenciais credenciais,
+        CancellationToken ct = default)
     {
-        GarantirConfigurado();
-
-        var cacheKey = $"{CacheConnectorsKey}:{_options.ClientId}";
+        var cacheKey = $"{CacheConnectorsKey}:{credenciais.ClientId}";
         if (_cache.TryGetValue(cacheKey, out IReadOnlyList<ConectorOpenFinanceDto>? emCache) && emCache is not null)
         {
             return emCache;
         }
 
         var resposta = await EnviarAutenticadoAsync<PluggyPagedResponse<PluggyConnectorDto>>(
+            credenciais,
             HttpMethod.Get,
             "connectors",
             null,
@@ -113,11 +114,13 @@ public sealed class PluggyOpenFinanceProvider : IOpenFinanceProvider
         return lista;
     }
 
-    public async Task<PluggyItemSnapshot?> ObterItemAsync(string itemId, CancellationToken ct = default)
+    public async Task<PluggyItemSnapshot?> ObterItemAsync(
+        PluggyCredenciais credenciais,
+        string itemId,
+        CancellationToken ct = default)
     {
-        GarantirConfigurado();
-
         using var resposta = await EnviarHttpAutenticadoAsync(
+            credenciais,
             HttpMethod.Get,
             $"items/{Uri.EscapeDataString(itemId)}",
             null,
@@ -149,13 +152,13 @@ public sealed class PluggyOpenFinanceProvider : IOpenFinanceProvider
     }
 
     public async Task<IReadOnlyList<ContaBancariaOpenFinanceDto>> ListarContasBancariasAsync(
+        PluggyCredenciais credenciais,
         string itemId,
         CancellationToken ct = default)
     {
-        GarantirConfigurado();
-
         var url = $"accounts?itemId={Uri.EscapeDataString(itemId)}&type=BANK";
         var resposta = await EnviarAutenticadoAsync<PluggyPagedResponse<PluggyAccountDto>>(
+            credenciais,
             HttpMethod.Get,
             url,
             null,
@@ -178,11 +181,13 @@ public sealed class PluggyOpenFinanceProvider : IOpenFinanceProvider
             .ToList();
     }
 
-    public async Task RemoverItemAsync(string itemId, CancellationToken ct = default)
+    public async Task RemoverItemAsync(
+        PluggyCredenciais credenciais,
+        string itemId,
+        CancellationToken ct = default)
     {
-        GarantirConfigurado();
-
         using var resposta = await EnviarHttpAutenticadoAsync(
+            credenciais,
             HttpMethod.Delete,
             $"items/{Uri.EscapeDataString(itemId)}",
             null,
@@ -197,29 +202,31 @@ public sealed class PluggyOpenFinanceProvider : IOpenFinanceProvider
     }
 
     private async Task<T?> EnviarAutenticadoAsync<T>(
+        PluggyCredenciais credenciais,
         HttpMethod metodo,
         string caminho,
         object? body,
         CancellationToken ct)
     {
-        using var resposta = await EnviarHttpAutenticadoAsync(metodo, caminho, body, ct);
+        using var resposta = await EnviarHttpAutenticadoAsync(credenciais, metodo, caminho, body, ct);
         await GarantirSucessoAsync(resposta, ct);
         return await resposta.Content.ReadFromJsonAsync<T>(JsonOptions, ct);
     }
 
     private async Task<HttpResponseMessage> EnviarHttpAutenticadoAsync(
+        PluggyCredenciais credenciais,
         HttpMethod metodo,
         string caminho,
         object? body,
         CancellationToken ct)
     {
-        var apiKey = await ObterApiKeyAsync(forcarRenovacao: false, ct);
+        var apiKey = await ObterApiKeyAsync(credenciais, forcarRenovacao: false, ct);
         var resposta = await EnviarUmaVezAsync(metodo, caminho, body, apiKey, ct);
 
         if (resposta.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
         {
             resposta.Dispose();
-            apiKey = await ObterApiKeyAsync(forcarRenovacao: true, ct);
+            apiKey = await ObterApiKeyAsync(credenciais, forcarRenovacao: true, ct);
             resposta = await EnviarUmaVezAsync(metodo, caminho, body, apiKey, ct);
         }
 
@@ -244,9 +251,12 @@ public sealed class PluggyOpenFinanceProvider : IOpenFinanceProvider
         return await _http.SendAsync(req, ct);
     }
 
-    private async Task<string> ObterApiKeyAsync(bool forcarRenovacao, CancellationToken ct)
+    private async Task<string> ObterApiKeyAsync(
+        PluggyCredenciais credenciais,
+        bool forcarRenovacao,
+        CancellationToken ct)
     {
-        var cacheKey = $"{CacheApiKeyPrefix}{_options.ClientId}";
+        var cacheKey = ObterChaveCacheApiKey(credenciais);
         if (!forcarRenovacao && _cache.TryGetValue(cacheKey, out string? apiKeyEmCache) && !string.IsNullOrWhiteSpace(apiKeyEmCache))
         {
             return apiKeyEmCache;
@@ -260,31 +270,52 @@ public sealed class PluggyOpenFinanceProvider : IOpenFinanceProvider
                 return apiKeyEmCache;
             }
 
-            using var req = new HttpRequestMessage(HttpMethod.Post, "auth");
-            req.Content = JsonContent.Create(new PluggyAuthRequest(_options.ClientId, _options.ClientSecret), options: JsonOptions);
-
-            using var resp = await _http.SendAsync(req, ct);
-            if (!resp.IsSuccessStatusCode)
-            {
-                var detalhe = await LerMensagemErroAsync(resp, ct);
-                _logger.LogWarning("Falha na autenticação com a Pluggy ({Status}): {Detalhe}", (int)resp.StatusCode, detalhe);
-                throw new RegraDeNegocioException($"Falha ao autenticar na API da Pluggy ({(int)resp.StatusCode}): {detalhe}");
-            }
-
-            var authResp = await resp.Content.ReadFromJsonAsync<PluggyAuthResponse>(JsonOptions, ct);
-            if (string.IsNullOrWhiteSpace(authResp?.ApiKey))
-            {
-                throw new RegraDeNegocioException("A Pluggy não retornou uma API Key válida.");
-            }
-
-            // API Key da Pluggy expira em 2 horas; cacheia por 110 minutos com folga.
-            _cache.Set(cacheKey, authResp.ApiKey, TimeSpan.FromMinutes(110));
-            return authResp.ApiKey;
+            return await AutenticarNaPluggyAsync(credenciais, cacheKey, validarExplicitamente: false, ct);
         }
         finally
         {
             AuthLock.Release();
         }
+    }
+
+    private async Task<string> AutenticarNaPluggyAsync(
+        PluggyCredenciais credenciais,
+        string cacheKey,
+        bool validarExplicitamente,
+        CancellationToken ct)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Post, "auth");
+        req.Content = JsonContent.Create(new PluggyAuthRequest(credenciais.ClientId, credenciais.ClientSecret), options: JsonOptions);
+
+        using var resp = await _http.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode)
+        {
+            var detalhe = await LerMensagemErroAsync(resp, ct);
+            _logger.LogWarning("Falha na autenticação com a Pluggy ({Status}): {Detalhe}", (int)resp.StatusCode, detalhe);
+
+            if (validarExplicitamente && resp.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            {
+                throw new RegraDeNegocioException("Client ID ou Client Secret inválidos na Pluggy.");
+            }
+
+            throw new RegraDeNegocioException($"Falha ao autenticar na API da Pluggy ({(int)resp.StatusCode}): {detalhe}");
+        }
+
+        var authResp = await resp.Content.ReadFromJsonAsync<PluggyAuthResponse>(JsonOptions, ct);
+        if (string.IsNullOrWhiteSpace(authResp?.ApiKey))
+        {
+            throw new RegraDeNegocioException("A Pluggy não retornou uma API Key válida.");
+        }
+
+        // API Key da Pluggy expira em 2 horas; cacheia por 110 minutos com folga.
+        _cache.Set(cacheKey, authResp.ApiKey, TimeSpan.FromMinutes(110));
+        return authResp.ApiKey;
+    }
+
+    private static string ObterChaveCacheApiKey(PluggyCredenciais credenciais)
+    {
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"{credenciais.ClientId}\n{credenciais.ClientSecret}"));
+        return CacheApiKeyPrefix + Convert.ToHexString(hash);
     }
 
     private async Task GarantirSucessoAsync(HttpResponseMessage resposta, CancellationToken ct)
@@ -322,15 +353,6 @@ public sealed class PluggyOpenFinanceProvider : IOpenFinanceProvider
         catch
         {
             return resposta.ReasonPhrase ?? "Erro desconhecido";
-        }
-    }
-
-    private void GarantirConfigurado()
-    {
-        if (!EstaConfigurado)
-        {
-            throw new RegraDeNegocioException(
-                "Integração Pluggy não configurada no servidor (Pluggy:ClientId / Pluggy:ClientSecret).");
         }
     }
 

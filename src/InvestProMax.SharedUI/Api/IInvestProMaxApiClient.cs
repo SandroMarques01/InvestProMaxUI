@@ -108,6 +108,9 @@ public interface IInvestProMaxApiClient
 
     // Open Finance
     Task<ResumoOpenFinanceResponse> ObterResumoOpenFinanceAsync(CancellationToken ct = default);
+    Task<CredencialPluggyResponse> ObterCredencialPluggyAsync(CancellationToken ct = default);
+    Task<CredencialPluggyResponse> SalvarCredencialPluggyAsync(SalvarCredencialPluggyRequest request, CancellationToken ct = default);
+    Task RemoverCredencialPluggyAsync(CancellationToken ct = default);
     Task<ConnectTokenResponse> CriarConnectTokenOpenFinanceAsync(ConnectTokenRequest? request = null, CancellationToken ct = default);
     Task<ConexaoOpenFinanceResponse> RegistrarConexaoOpenFinanceAsync(RegistrarConexaoOpenFinanceRequest request, CancellationToken ct = default);
     Task<ConexaoOpenFinanceResponse> AtualizarApelidoConexaoOpenFinanceAsync(Guid id, AtualizarApelidoConexaoRequest request, CancellationToken ct = default);

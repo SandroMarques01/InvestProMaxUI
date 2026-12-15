@@ -12,6 +12,16 @@ public sealed record RegistrarConexaoOpenFinanceRequest(
 
 public sealed record AtualizarApelidoConexaoRequest(string? ApelidoInstituicao);
 
+public sealed record SalvarCredencialPluggyRequest(
+    string ClientId,
+    string ClientSecret);
+
+public sealed record CredencialPluggyResponse(
+    bool Cadastrada,
+    string? ClientId,
+    string? ClientSecretMascarado,
+    DateTime? AtualizadoEmUtc);
+
 public sealed record ConectorOpenFinanceDto(
     int Id,
     string Nome,
@@ -61,4 +71,6 @@ public sealed record ResumoOpenFinanceResponse(
     int TotalBancosConectados,
     int TotalContasBancarias,
     IReadOnlyList<ConectorOpenFinanceDto> ConectoresDisponiveis,
-    IReadOnlyList<ConexaoOpenFinanceResponse> Conexoes);
+    IReadOnlyList<ConexaoOpenFinanceResponse> Conexoes,
+    bool ServidorConfigurado = false,
+    CredencialPluggyResponse? Credencial = null);

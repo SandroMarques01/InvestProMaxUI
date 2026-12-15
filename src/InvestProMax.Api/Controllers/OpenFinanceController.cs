@@ -13,20 +13,43 @@ public class OpenFinanceController : ControllerBase
     private readonly IOpenFinanceService _service;
     private readonly IValidator<RegistrarConexaoOpenFinanceRequest> _registrarValidator;
     private readonly IValidator<AtualizarApelidoConexaoRequest> _apelidoValidator;
+    private readonly IValidator<SalvarCredencialPluggyRequest> _credencialValidator;
 
     public OpenFinanceController(
         IOpenFinanceService service,
         IValidator<RegistrarConexaoOpenFinanceRequest> registrarValidator,
-        IValidator<AtualizarApelidoConexaoRequest> apelidoValidator)
+        IValidator<AtualizarApelidoConexaoRequest> apelidoValidator,
+        IValidator<SalvarCredencialPluggyRequest> credencialValidator)
     {
         _service = service;
         _registrarValidator = registrarValidator;
         _apelidoValidator = apelidoValidator;
+        _credencialValidator = credencialValidator;
     }
 
     [HttpGet("resumo")]
     public async Task<ActionResult<ResumoOpenFinanceResponse>> ObterResumo(CancellationToken ct) =>
         Ok(await _service.ObterResumoAsync(ct));
+
+    [HttpGet("credenciais")]
+    public async Task<ActionResult<CredencialPluggyResponse>> ObterCredenciais(CancellationToken ct) =>
+        Ok(await _service.ObterCredencialAsync(ct));
+
+    [HttpPut("credenciais")]
+    public async Task<ActionResult<CredencialPluggyResponse>> SalvarCredenciais(
+        [FromBody] SalvarCredencialPluggyRequest request,
+        CancellationToken ct)
+    {
+        await _credencialValidator.ValidateAndThrowAsync(request, ct);
+        return Ok(await _service.SalvarCredencialAsync(request, ct));
+    }
+
+    [HttpDelete("credenciais")]
+    public async Task<IActionResult> RemoverCredenciais(CancellationToken ct)
+    {
+        await _service.RemoverCredencialAsync(ct);
+        return NoContent();
+    }
 
     [HttpPost("connect-token")]
     public async Task<ActionResult<ConnectTokenResponse>> CriarConnectToken(

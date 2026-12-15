@@ -15,6 +15,7 @@ using InvestProMax.Infrastructure.Excel;
 using InvestProMax.Infrastructure.OpenFinance;
 using InvestProMax.Infrastructure.Persistence;
 using InvestProMax.Infrastructure.Repositories;
+using InvestProMax.Infrastructure.Seguranca;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -107,8 +108,11 @@ public static class DependencyInjection
         services.AddScoped<IContaRepository, ContaRepository>();
         services.AddScoped<IFaturaRepository, FaturaRepository>();
         services.AddScoped<IConexaoOpenFinanceRepository, ConexaoOpenFinanceRepository>();
+        services.AddScoped<ICredencialPluggyRepository, CredencialPluggyRepository>();
 
         services.AddMemoryCache();
+        services.Configure<OpenFinanceOptions>(configuration.GetSection(OpenFinanceOptions.SecaoConfiguracao));
+        services.AddSingleton<ICriptografiaSegredos, AesGcmCriptografiaSegredos>();
         services.Configure<PluggyOptions>(configuration.GetSection(PluggyOptions.SecaoConfiguracao));
         services.AddHttpClient<IOpenFinanceProvider, PluggyOpenFinanceProvider>((sp, client) =>
         {

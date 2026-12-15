@@ -72,6 +72,19 @@ public static class DatabaseDualSyncInitializer
             );
 
             CREATE UNIQUE INDEX IF NOT EXISTS "IX_ConexoesOpenFinance_UsuarioId_ItemId" ON "ConexoesOpenFinance" ("UsuarioId", "ItemId");
+
+            CREATE TABLE IF NOT EXISTS "CredenciaisPluggy" (
+                "Id" uuid NOT NULL,
+                "UsuarioId" uuid NOT NULL,
+                "ClientId" character varying(100) NOT NULL,
+                "ClientSecretCriptografado" character varying(1000) NOT NULL,
+                "CriadoEmUtc" timestamp with time zone NOT NULL,
+                "AtualizadoEmUtc" timestamp with time zone NOT NULL,
+                CONSTRAINT "PK_CredenciaisPluggy" PRIMARY KEY ("Id"),
+                CONSTRAINT "FK_CredenciaisPluggy_Usuarios_UsuarioId" FOREIGN KEY ("UsuarioId") REFERENCES "Usuarios" ("Id") ON DELETE CASCADE
+            );
+
+            CREATE UNIQUE INDEX IF NOT EXISTS "IX_CredenciaisPluggy_UsuarioId" ON "CredenciaisPluggy" ("UsuarioId");
             """;
 
         await supabase.Database.ExecuteSqlRawAsync(sqlMigracaoIdempotente, ct);
@@ -469,6 +482,35 @@ public static class DatabaseDualSyncInitializer
             }
         }
         if (novasConexoesOfLocal) await localDb.SaveChangesAsync(ct);
+
+        // 14. CredenciaisPluggy
+        var credenciaisPluggyLocais = await localDb.CredenciaisPluggy.AsNoTracking().ToListAsync(ct);
+        var credenciaisPluggyRemotas = await supabaseDb.CredenciaisPluggy.ToDictionaryAsync(c => c.Id, ct);
+        foreach (var cp in credenciaisPluggyLocais)
+        {
+            var clone = (CredencialPluggy)ReplicaSaveChangesInterceptor.ClonarEntidadeSemNavegacao(cp)!;
+            if (credenciaisPluggyRemotas.TryGetValue(cp.Id, out var existente))
+            {
+                supabaseDb.Entry(existente).CurrentValues.SetValues(clone);
+            }
+            else
+            {
+                await supabaseDb.CredenciaisPluggy.AddAsync(clone, ct);
+            }
+        }
+        await supabaseDb.SaveChangesAsync(ct);
+
+        var idsCredenciaisLocais = credenciaisPluggyLocais.Select(c => c.Id).ToHashSet();
+        var novasCredenciaisLocal = false;
+        foreach (var (id, r) in credenciaisPluggyRemotas)
+        {
+            if (!idsCredenciaisLocais.Contains(id))
+            {
+                await localDb.CredenciaisPluggy.AddAsync((CredencialPluggy)ReplicaSaveChangesInterceptor.ClonarEntidadeSemNavegacao(r)!, ct);
+                novasCredenciaisLocal = true;
+            }
+        }
+        if (novasCredenciaisLocal) await localDb.SaveChangesAsync(ct);
 
         logger.LogInformation(
             "Sincronização concluída com sucesso: {Usuarios} usuários, {Papeis} papéis, {Transacoes} transações, {Dividendos} dividendos, {Alugueis} aluguéis, {Ativos} ativos, {Inventarios} inventários.",
