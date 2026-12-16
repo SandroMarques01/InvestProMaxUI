@@ -196,7 +196,7 @@ public sealed class PluggyOpenFinanceProvider : IOpenFinanceProvider
             Status: item.Status ?? "UNKNOWN",
             ExecutionStatus: item.ExecutionStatus,
             UltimaSincronizacaoUtc: item.LastUpdatedAt,
-            ConsentimentoExpiraEmUtc: item.ConsentExpiresAt);
+            ConsentimentoExpiraEmUtc: item.ConsentExpiresAt is { Year: < 9999 } expira ? expira : null);
 
     private static string? NormalizarProximaPagina(string? next)
     {

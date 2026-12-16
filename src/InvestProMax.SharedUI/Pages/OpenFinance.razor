@@ -138,10 +138,11 @@ else if (_resumo is not null)
                                             No topo do Pluggy Passport, acesse a aba <strong>Acesso via API</strong> e ative o acesso para gerar seu <strong>Client ID</strong> e <strong>Client Secret</strong> (começa com <code>pluggy_sk_...</code>).
                                         </p>
                                         <ul class="of-wizard-list">
-                                            <li>No card <strong>Conexões na API</strong>, <strong>marque os bancos</strong> que o InvestProMax poderá ler e clique em <strong>Salvar</strong> até aparecerem como <strong>Disponível na API</strong>.</li>
+                                            <li>No card <strong>Conexões na API</strong>, <strong>marque a caixa de seleção</strong> ao lado de cada banco que o InvestProMax poderá ler.</li>
+                                            <li>Ao marcar, o banco muda imediatamente para <strong>Disponível na API</strong> (não há botão de salvar nessa tela) e exibe um campo <strong><code>itemId</code></strong> com o botão <strong>Copiar</strong> — você vai usar esse código na etapa 5.</li>
                                         </ul>
                                         <div class="of-wizard-callout">
-                                            <strong>Atenção:</strong> conexões novas não entram automaticamente na API — sempre que adicionar um novo banco na Carteira, volte em <strong>Acesso via API</strong>, marque o banco e clique em <strong>Salvar</strong>.
+                                            <strong>Atenção:</strong> conexões novas não entram automaticamente na API — sempre que adicionar um novo banco na Carteira, volte em <strong>Acesso via API</strong>, marque o banco e copie o novo <code>itemId</code> exibido abaixo dele.
                                         </div>
                                         <div class="of-wizard-actions-row">
                                             <a class="btn btn-secondary" href="https://passport.pluggy.ai/acesso-api" target="_blank" rel="noopener noreferrer">
@@ -185,30 +186,52 @@ else if (_resumo is not null)
 
                                     case 5:
                                         <p>
-                                            Os bancos marcados como <strong>Disponível na API</strong> no Pluggy Passport são importados automaticamente ao atualizar os saldos.
-                                            Se você ainda não vê seus bancos, confirme que clicou em <strong>Salvar</strong> em <em>Conexões na API</em> e clique em <strong>Atualizar e sincronizar bancos</strong> (ou vincule manualmente abaixo).
+                                            No <strong>Pluggy Passport</strong>, a API exige informar o <strong><code>itemId</code></strong> de cada banco marcado como <strong>Disponível na API</strong> (a listagem automática <code>/v2/items</code> não retorna conexões do Passport).
+                                            Em <a href="https://passport.pluggy.ai/acesso-api" target="_blank" rel="noopener noreferrer">passport.pluggy.ai/acesso-api</a>, clique em <strong>Copiar</strong> no <code>itemId</code> abaixo de cada banco e cole-o aqui.
                                         </p>
                                         @if (!_resumo.Configurado)
                                         {
                                             <div class="of-wizard-callout">
-                                                Conclua primeiro a <strong>etapa 4</strong> salvando seu Client ID e Client Secret para habilitar a sincronização.
+                                                Conclua primeiro a <strong>etapa 4</strong> salvando seu Client ID e Client Secret para habilitar o vínculo dos bancos.
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            @if (!string.IsNullOrWhiteSpace(_erroItemAssistente))
+                                            {
+                                                <div class="alerta-erro" style="margin-bottom: 12px;">@_erroItemAssistente</div>
+                                            }
+                                            <div class="of-cred-form">
+                                                <label class="field">
+                                                    <span>Item ID do banco (copiado de Acesso via API)</span>
+                                                    <input type="text" @bind="_itemIdAssistente" maxlength="100" placeholder="ex.: 00000000-0000-0000-0000-000000000000" autocomplete="off" />
+                                                </label>
+                                                <label class="field">
+                                                    <span>Nome do banco (opcional)</span>
+                                                    <input type="text" @bind="_apelidoAssistente" maxlength="120" placeholder="Ex.: Inter, Nubank, Itaú..." autocomplete="off" />
+                                                </label>
+                                                <div>
+                                                    <button type="button" class="btn btn-primary"
+                                                            @onclick="SalvarItemAssistenteAsync"
+                                                            disabled="@(!_resumo.Configurado || _salvandoModal || _conectando)">
+                                                        <Icon Name="link" Size="16" /><span>@(_salvandoModal ? "Vinculando banco..." : "Vincular banco por Item ID")</span>
+                                                    </button>
+                                                </div>
                                             </div>
                                         }
                                         <div class="of-wizard-actions-row">
-                                            <button type="button" class="btn btn-primary"
+                                            <a class="btn btn-secondary" href="https://passport.pluggy.ai/acesso-api" target="_blank" rel="noopener noreferrer">
+                                                <Icon Name="link" Size="15" /><span>Abrir Acesso via API</span>
+                                            </a>
+                                            <button type="button" class="btn btn-secondary"
                                                     @onclick="CarregarAsync"
                                                     disabled="@(!_resumo.Configurado || _carregando || _conectando)">
-                                                <Icon Name="refresh" Size="16" /><span>@(_carregando ? "Sincronizando..." : "Atualizar e sincronizar bancos")</span>
+                                                <Icon Name="refresh" Size="16" /><span>@(_carregando ? "Atualizando..." : "Atualizar saldos")</span>
                                             </button>
                                             <button type="button" class="btn btn-secondary"
                                                     @onclick="() => IniciarConexaoWidgetAsync(ObterConnectorIdPadrao() ?? 200)"
                                                     disabled="@(!_resumo.Configurado || _conectando)">
-                                                <Icon Name="plus" Size="16" /><span>@(_conectando ? "Abrindo Pluggy..." : "Vincular conta MeuPluggy")</span>
-                                            </button>
-                                            <button type="button" class="btn btn-secondary"
-                                                    @onclick="AbrirModalItemManual"
-                                                    disabled="@(!_resumo.Configurado || _conectando)">
-                                                <Icon Name="link" Size="16" /><span>Vincular por Item ID</span>
+                                                <Icon Name="plus" Size="16" /><span>@(_conectando ? "Abrindo Pluggy..." : "Conectar via widget")</span>
                                             </button>
                                         </div>
                                         break;
@@ -271,14 +294,14 @@ else if (_resumo is not null)
                     <h2>Nenhum banco vinculado ainda</h2>
                     <p>
                         Conecte seus bancos no <a href="https://passport.pluggy.ai/connections" target="_blank" rel="noopener noreferrer">passport.pluggy.ai/connections</a>,
-                        marque-os em <a href="https://passport.pluggy.ai/acesso-api" target="_blank" rel="noopener noreferrer">Acesso via API</a> (clique em <strong>Salvar</strong>) e atualize os saldos, ou vincule pelo botão abaixo.
+                        marque-os em <a href="https://passport.pluggy.ai/acesso-api" target="_blank" rel="noopener noreferrer">Acesso via API</a>, copie o <code>itemId</code> exibido abaixo de cada banco e clique em <strong>Vincular por Item ID</strong>.
                     </p>
                     <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
-                        <button type="button" class="btn btn-primary" @onclick="() => IniciarConexaoWidgetAsync(ObterConnectorIdPadrao() ?? 200)" disabled="@_conectando">
-                            <Icon Name="plus" Size="16" /><span>Vincular primeiro banco</span>
-                        </button>
-                        <button type="button" class="btn btn-secondary" @onclick="AbrirModalItemManual" disabled="@_conectando">
+                        <button type="button" class="btn btn-primary" @onclick="AbrirModalItemManual" disabled="@_conectando">
                             <Icon Name="link" Size="16" /><span>Vincular por Item ID</span>
+                        </button>
+                        <button type="button" class="btn btn-secondary" @onclick="() => IniciarConexaoWidgetAsync(ObterConnectorIdPadrao() ?? 200)" disabled="@_conectando">
+                            <Icon Name="plus" Size="16" /><span>Conectar via widget</span>
                         </button>
                     </div>
                 </div>
@@ -313,7 +336,7 @@ else if (_resumo is not null)
                                             <span>Conector: <strong>@conexao.ConectorNome</strong></span>
                                             <span>•</span>
                                             <span>Atualizado em: <strong>@DataHoraHelper.FormatarDataHoraBrasilia(conexao.UltimaSincronizacaoUtc)</strong></span>
-                                            @if (conexao.ConsentimentoExpiraEmUtc.HasValue)
+                                            @if (conexao.ConsentimentoExpiraEmUtc is { Year: < 9999 })
                                             {
                                                 <span>•</span>
                                                 <span>Consentimento até: <strong>@DataHoraHelper.FormatarDataHoraBrasilia(conexao.ConsentimentoExpiraEmUtc)</strong></span>
@@ -398,10 +421,10 @@ else if (_resumo is not null)
                     <h2>Bancos e Conectores Disponíveis no Open Finance</h2>
                     <p>
                         No <strong>Pluggy Passport</strong>, você conecta seus bancos em
-                        <a href="https://passport.pluggy.ai/connections" target="_blank" rel="noopener noreferrer">passport.pluggy.ai/connections</a>
-                        e compartilha as conexões na aba
+                        <a href="https://passport.pluggy.ai/connections" target="_blank" rel="noopener noreferrer">passport.pluggy.ai/connections</a>,
+                        marca as conexões na aba
                         <a href="https://passport.pluggy.ai/acesso-api" target="_blank" rel="noopener noreferrer">Acesso via API</a>
-                        para leitura automática pelo InvestProMax.
+                        e copia o <code>itemId</code> exibido abaixo de cada banco para vinculá-lo acima.
                     </p>
                 </div>
             </div>
@@ -588,18 +611,22 @@ else if (_resumo is not null)
             <div class="modal-head">
                 <div>
                     <h2>Vincular por Item ID</h2>
-                    <p>Informe o UUID de um Item já conectado no Pluggy Passport ou no Dashboard da Pluggy</p>
+                    <p>Copie o <code>itemId</code> exibido abaixo do banco em <strong>Acesso via API</strong> no Pluggy Passport (<code>passport.pluggy.ai/acesso-api</code>)</p>
                 </div>
                 <button type="button" class="icon-btn" @onclick="FecharModalItemManual"><Icon Name="close" Size="16" /></button>
             </div>
             <div class="modal-body" style="padding: 20px; display: flex; flex-direction: column; gap: 14px;">
+                @if (!string.IsNullOrWhiteSpace(_erroItemManual))
+                {
+                    <div class="alerta-erro">@_erroItemManual</div>
+                }
                 <label class="field">
                     <span>Item ID (UUID da Pluggy)</span>
-                    <input type="text" @bind="_itemIdManual" maxlength="100" placeholder="ex.: e062ab2b-9006-45e8-b689-defabba53647" />
+                    <input type="text" @bind="_itemIdManual" maxlength="100" placeholder="ex.: 00000000-0000-0000-0000-000000000000" />
                 </label>
                 <label class="field">
                     <span>Nome do banco (opcional)</span>
-                    <input type="text" @bind="_apelidoManual" maxlength="120" placeholder="Ex.: Itaú, Nubank, BTG..." />
+                    <input type="text" @bind="_apelidoManual" maxlength="120" placeholder="Ex.: Inter, Nubank, Itaú..." />
                 </label>
             </div>
             <div class="modal-foot">
@@ -673,6 +700,11 @@ else if (_resumo is not null)
     private bool _modalItemManualAberto;
     private string _itemIdManual = string.Empty;
     private string _apelidoManual = string.Empty;
+    private string? _erroItemManual;
+
+    private string _itemIdAssistente = string.Empty;
+    private string _apelidoAssistente = string.Empty;
+    private string? _erroItemAssistente;
 
     private ConexaoOpenFinanceResponse? _conexaoParaRemover;
     private bool _revogarNaPluggyAoRemover;
@@ -903,7 +935,7 @@ else if (_resumo is not null)
         2 => "Conectar seus bancos na Carteira",
         3 => "Ativar Acesso via API e compartilhar os bancos",
         4 => "Informar Client ID e Client Secret",
-        5 => "Sincronizar ou vincular seus bancos",
+        5 => "Vincular seus bancos pelo Item ID",
         _ => string.Empty
     };
 
@@ -1043,26 +1075,72 @@ else if (_resumo is not null)
     {
         _itemIdManual = string.Empty;
         _apelidoManual = string.Empty;
+        _erroItemManual = null;
         _modalItemManualAberto = true;
     }
 
     private void FecharModalItemManual()
     {
+        _erroItemManual = null;
         _modalItemManualAberto = false;
     }
 
-    private async Task SalvarItemManualAsync()
+    private async Task SalvarItemAssistenteAsync()
     {
-        if (string.IsNullOrWhiteSpace(_itemIdManual))
+        _erroItemAssistente = null;
+        _mensagemErro = null;
+        _mensagemSucesso = null;
+
+        if (string.IsNullOrWhiteSpace(_itemIdAssistente))
         {
-            _mensagemErro = "Informe o Item ID da Pluggy.";
+            _erroItemAssistente = "Informe o Item ID copiado da aba Acesso via API no Pluggy Passport.";
             return;
         }
 
         _salvandoModal = true;
+        try
+        {
+            var registrada = await ApiClient.RegistrarConexaoOpenFinanceAsync(
+                new RegistrarConexaoOpenFinanceRequest(_itemIdAssistente.Trim(), _apelidoAssistente));
+            _itemIdAssistente = string.Empty;
+            _apelidoAssistente = string.Empty;
+            _mensagemSucesso = $"Banco \"{registrada.NomeExibicao}\" vinculado com sucesso! Você pode colar outro Item ID abaixo ou fechar o guia.";
+            await CarregarAsync();
+            _exibirAssistente = true;
+            _etapaAssistente = 5;
+        }
+        catch (ApiException ex)
+        {
+            if (ex.EhNaoAutorizado)
+            {
+                Navegacao.NavigateTo("/login");
+                return;
+            }
+            _erroItemAssistente = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            _erroItemAssistente = $"Erro ao vincular banco: {ex.Message}";
+        }
+        finally
+        {
+            _salvandoModal = false;
+        }
+    }
+
+    private async Task SalvarItemManualAsync()
+    {
+        _erroItemManual = null;
         _mensagemErro = null;
         _mensagemSucesso = null;
 
+        if (string.IsNullOrWhiteSpace(_itemIdManual))
+        {
+            _erroItemManual = "Informe o Item ID da Pluggy.";
+            return;
+        }
+
+        _salvandoModal = true;
         try
         {
             var registrada = await ApiClient.RegistrarConexaoOpenFinanceAsync(
@@ -1075,7 +1153,16 @@ else if (_resumo is not null)
         }
         catch (ApiException ex)
         {
-            _mensagemErro = ex.Message;
+            if (ex.EhNaoAutorizado)
+            {
+                Navegacao.NavigateTo("/login");
+                return;
+            }
+            _erroItemManual = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            _erroItemManual = $"Erro ao vincular banco: {ex.Message}";
         }
         finally
         {

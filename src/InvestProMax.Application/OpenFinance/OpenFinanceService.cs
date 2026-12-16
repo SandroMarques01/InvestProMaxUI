@@ -482,7 +482,9 @@ public sealed class OpenFinanceService : IOpenFinanceService
 
         var nomeExibicao = !string.IsNullOrWhiteSpace(conexao.ApelidoInstituicao)
             ? conexao.ApelidoInstituicao
-            : conexao.ConectorNome;
+            : string.Equals(conexao.ConectorNome, "MeuPluggy", StringComparison.OrdinalIgnoreCase)
+                ? contas.FirstOrDefault(c => !string.IsNullOrWhiteSpace(c.Nome))?.Nome.Trim() ?? conexao.ConectorNome
+                : conexao.ConectorNome;
 
         return new ConexaoOpenFinanceResponse(
             Id: conexao.Id,

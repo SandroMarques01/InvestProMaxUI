@@ -425,4 +425,50 @@ public class OpenFinanceServiceTests
 
         _repository.Verify(r => r.AdicionarAsync(It.Is<ConexaoOpenFinance>(c => c.ItemId == "item-auto" && c.UsuarioId == _usuarioId), It.IsAny<CancellationToken>()), Times.Once);
     }
+
+    [Fact]
+    public async Task RegistrarConexaoAsync_e_ObterResumoAsync_quando_MeuPluggy_sem_apelido_usa_nome_da_conta_bancaria()
+    {
+        ConfigurarCredencialUsuario();
+        var conexaoSemApelido = new ConexaoOpenFinance
+        {
+            UsuarioId = _usuarioId,
+            ItemId = "item-inter",
+            ConnectorId = 200,
+            ConectorNome = "MeuPluggy",
+            ApelidoInstituicao = null,
+            Status = "UPDATED"
+        };
+
+        _provider
+            .Setup(p => p.ObterItemAsync(It.IsAny<PluggyCredenciais>(), "item-inter", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PluggyItemSnapshot("item-inter", 200, "MeuPluggy", null, null, "UPDATED", "SUCCESS", DateTime.UtcNow, null));
+        _repository
+            .Setup(r => r.ObterPorItemIdAsync("item-inter", _usuarioId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((ConexaoOpenFinance?)null);
+        _repository
+            .Setup(r => r.AdicionarAsync(It.IsAny<ConexaoOpenFinance>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        _provider
+            .Setup(p => p.ListarContasBancariasAsync(It.IsAny<PluggyCredenciais>(), "item-inter", It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new("acc-1", " BANCO INTER ", null, "CHECKING_ACCOUNT", "06005978-8", "077/0001/06005978-8", "BRL", 85.08m, 85.08m, 85.08m, "Sandro")]);
+
+        var registro = await CriarSut().RegistrarConexaoAsync(new RegistrarConexaoOpenFinanceRequest("item-inter"));
+        registro.NomeExibicao.Should().Be("BANCO INTER");
+
+        _provider.Setup(p => p.ListarConectoresDisponiveisAsync(It.IsAny<PluggyCredenciais>(), It.IsAny<CancellationToken>())).ReturnsAsync([]);
+        _provider.Setup(p => p.ListarItensAsync(It.IsAny<PluggyCredenciais>(), It.IsAny<CancellationToken>())).ReturnsAsync([]);
+        _repository.Setup(r => r.ListarPorUsuarioAsync(_usuarioId, It.IsAny<CancellationToken>())).ReturnsAsync([conexaoSemApelido]);
+        _repository.Setup(r => r.AtualizarAsync(conexaoSemApelido, It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+
+        var resumo = await CriarSut().ObterResumoAsync();
+        resumo.Conexoes.Should().ContainSingle();
+        resumo.Conexoes[0].ErroConsultaContas.Should().BeNull();
+        resumo.Conexoes[0].NomeExibicao.Should().Be("BANCO INTER");
+
+        conexaoSemApelido.ApelidoInstituicao = "Inter PJ";
+        var resumoComApelido = await CriarSut().ObterResumoAsync();
+        resumoComApelido.Conexoes[0].ErroConsultaContas.Should().BeNull();
+        resumoComApelido.Conexoes[0].NomeExibicao.Should().Be("Inter PJ");
+    }
 }
