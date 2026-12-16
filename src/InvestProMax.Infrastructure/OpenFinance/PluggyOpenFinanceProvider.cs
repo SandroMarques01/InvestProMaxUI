@@ -114,6 +114,50 @@ public sealed class PluggyOpenFinanceProvider : IOpenFinanceProvider
         return lista;
     }
 
+    public async Task<IReadOnlyList<PluggyItemSnapshot>> ListarItensAsync(
+        PluggyCredenciais credenciais,
+        CancellationToken ct = default)
+    {
+        const int maxPaginas = 20;
+        var resultado = new List<PluggyItemSnapshot>();
+        string? proximaRota = "v2/items";
+        var paginas = 0;
+
+        while (!string.IsNullOrWhiteSpace(proximaRota) && paginas < maxPaginas)
+        {
+            using var resposta = await EnviarHttpAutenticadoAsync(
+                credenciais,
+                HttpMethod.Get,
+                proximaRota,
+                null,
+                ct);
+
+            if (resposta.StatusCode == HttpStatusCode.Forbidden)
+            {
+                return [];
+            }
+
+            await GarantirSucessoAsync(resposta, ct);
+
+            var pagina = await resposta.Content.ReadFromJsonAsync<PluggyCursorPagedResponse<PluggyItemDto>>(JsonOptions, ct);
+            if (pagina?.Results is { Count: > 0 })
+            {
+                foreach (var item in pagina.Results)
+                {
+                    if (!string.IsNullOrWhiteSpace(item.Id))
+                    {
+                        resultado.Add(MapearItem(item));
+                    }
+                }
+            }
+
+            proximaRota = NormalizarProximaPagina(pagina?.Next);
+            paginas++;
+        }
+
+        return resultado;
+    }
+
     public async Task<PluggyItemSnapshot?> ObterItemAsync(
         PluggyCredenciais credenciais,
         string itemId,
@@ -139,8 +183,12 @@ public sealed class PluggyOpenFinanceProvider : IOpenFinanceProvider
             return null;
         }
 
-        return new PluggyItemSnapshot(
-            ItemId: item.Id,
+        return MapearItem(item);
+    }
+
+    private static PluggyItemSnapshot MapearItem(PluggyItemDto item) =>
+        new(
+            ItemId: item.Id!,
             ConnectorId: item.Connector?.Id ?? 0,
             ConectorNome: item.Connector?.Name ?? "Instituição Open Finance",
             ImagemUrl: item.Connector?.ImageUrl,
@@ -149,6 +197,26 @@ public sealed class PluggyOpenFinanceProvider : IOpenFinanceProvider
             ExecutionStatus: item.ExecutionStatus,
             UltimaSincronizacaoUtc: item.LastUpdatedAt,
             ConsentimentoExpiraEmUtc: item.ConsentExpiresAt);
+
+    private static string? NormalizarProximaPagina(string? next)
+    {
+        if (string.IsNullOrWhiteSpace(next))
+        {
+            return null;
+        }
+
+        var trimmed = next.Trim();
+        if (trimmed.StartsWith("?", StringComparison.Ordinal))
+        {
+            return $"v2/items{trimmed}";
+        }
+
+        if (Uri.TryCreate(trimmed, UriKind.Absolute, out var abs))
+        {
+            return abs.PathAndQuery.TrimStart('/');
+        }
+
+        return trimmed.TrimStart('/');
     }
 
     public async Task<IReadOnlyList<ContaBancariaOpenFinanceDto>> ListarContasBancariasAsync(
@@ -364,6 +432,7 @@ public sealed class PluggyOpenFinanceProvider : IOpenFinanceProvider
     private sealed record PluggyConnectTokenResponse(string? AccessToken);
 
     private sealed record PluggyPagedResponse<T>(List<T>? Results);
+    private sealed record PluggyCursorPagedResponse<T>(List<T>? Results, string? Next);
 
     private sealed record PluggyConnectorHealthDto(string? Status);
 

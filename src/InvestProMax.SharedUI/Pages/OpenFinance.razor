@@ -65,10 +65,10 @@ else if (_resumo is not null)
         <section class="card of-wizard">
             <div class="of-wizard-head">
                 <div>
-                    <span class="badge badge-positive">Guia Gratuito • Uso Pessoal (Meu Pluggy)</span>
-                    <h2>Configure seu acesso Open Finance em 6 etapas</h2>
+                    <span class="badge badge-positive">Guia Gratuito • Pluggy Passport</span>
+                    <h2>Configure seu acesso Open Finance em 5 etapas</h2>
                     <p>
-                        Cada usuário conecta sua própria conta gratuita do <strong>Meu Pluggy</strong> e informa suas credenciais da Pluggy, armazenadas de forma criptografada no servidor.
+                        Cada usuário conecta seus próprios bancos gratuitamente no <strong>Pluggy Passport</strong> e informa seu Client ID e Client Secret no InvestProMax (armazenados com criptografia).
                     </p>
                 </div>
                 @if (_resumo.Configurado)
@@ -78,21 +78,21 @@ else if (_resumo is not null)
             </div>
 
             <div class="of-wizard-steps">
-                @for (var i = 1; i <= 6; i++)
+                @for (var i = 1; i <= 5; i++)
                 {
                     var numero = i;
                     var ativo = _etapaAssistente == numero;
-                    var concluido = _etapaAssistente > numero || (numero == 5 && _resumo.Configurado) || (numero == 6 && _resumo.Conexoes.Count > 0);
+                    var concluido = _etapaAssistente > numero || (numero == 4 && _resumo.Configurado) || (numero == 5 && _resumo.Conexoes.Count > 0);
                     <div class="of-wizard-step @(ativo ? "active" : "") @(concluido && !ativo ? "completed" : "")">
                         <button type="button" class="of-wizard-step-trigger" @onclick="() => SelecionarEtapaAssistente(numero)">
                             <span class="of-wizard-num">@numero</span>
                             <div class="of-wizard-step-title">
                                 <strong>@ObterTituloEtapa(numero)</strong>
-                                @if (numero == 5 && _resumo.Configurado)
+                                @if (numero == 4 && _resumo.Configurado)
                                 {
                                     <span class="badge badge-positive">Credenciais salvas</span>
                                 }
-                                else if (numero == 6 && _resumo.Conexoes.Count > 0)
+                                else if (numero == 5 && _resumo.Conexoes.Count > 0)
                                 {
                                     <span class="badge badge-positive">@_resumo.Conexoes.Count banco(s) vinculado(s)</span>
                                 }
@@ -106,66 +106,53 @@ else if (_resumo is not null)
                                 {
                                     case 1:
                                         <p>
-                                            Acesse o painel de desenvolvedor da Pluggy e crie sua conta (você pode usar login com Google ou e-mail).
+                                            Acesse o portal pessoal <strong>Pluggy Passport</strong> e crie sua conta gratuita.
                                         </p>
                                         <div class="of-wizard-callout">
-                                            <strong>Importante sobre o aviso de Trial:</strong> após entrar, o painel mostra avisos de
-                                            <em>"dias restantes no seu trial"</em>, <em>"Solicitar Acesso à Produção"</em>,
-                                            <em>"Complete a due diligence"</em> e o botão <em>"Ir para produção"</em>.
-                                            <strong>Pode ignorar tudo isso</strong> — para uso pessoal via Meu Pluggy o acesso é gratuito e não exige plano pago.
+                                            O <strong>Pluggy Passport</strong> é gratuito para uso pessoal (até 5 conexões bancárias) e centraliza seus bancos em um só lugar — não é necessário criar conta comercial nem aplicativo no painel de desenvolvedor.
                                         </div>
                                         <div class="of-wizard-actions-row">
-                                            <a class="btn btn-secondary" href="https://dashboard.pluggy.ai" target="_blank" rel="noopener noreferrer">
-                                                <Icon Name="link" Size="15" /><span>Abrir dashboard.pluggy.ai</span>
+                                            <a class="btn btn-secondary" href="https://passport.pluggy.ai" target="_blank" rel="noopener noreferrer">
+                                                <Icon Name="link" Size="15" /><span>Abrir passport.pluggy.ai</span>
                                             </a>
                                         </div>
                                         break;
 
                                     case 2:
                                         <p>
-                                            No Dashboard da Pluggy, acesse <strong>Aplicações</strong> e clique em <strong>Novo</strong> para criar sua aplicação
-                                            (ou utilize a aplicação padrão <strong>Pluggy Demo App</strong> em <em>Desenvolvimento</em>).
+                                            Na aba <strong>Carteira</strong> do Pluggy Passport, clique em <strong>+ Adicionar conexão</strong> e autorize cada banco cujo saldo você deseja acompanhar (ex.: Nubank, Inter, Itaú).
                                         </p>
                                         <ul class="of-wizard-list">
-                                            <li>Copie o <strong>Client ID</strong> e clique no ícone de chave para revelar e copiar o <strong>Client Secret</strong> (começa com <code>pluggy_sk_...</code>).</li>
-                                            <li>Em <strong>Customização → Conectores</strong>, confirme que o conector <strong>MeuPluggy</strong> (ID #200) está habilitado.</li>
+                                            <li>Você será redirecionado ao app ou site do seu banco para aprovar o compartilhamento pelo Open Finance Brasil.</li>
+                                            <li>Aguarde até que o cartão do banco apareça com status <strong>Atualizado</strong>.</li>
                                         </ul>
                                         <div class="of-wizard-actions-row">
-                                            <a class="btn btn-secondary" href="https://dashboard.pluggy.ai" target="_blank" rel="noopener noreferrer">
-                                                <Icon Name="link" Size="15" /><span>Ir para Aplicações na Pluggy</span>
+                                            <a class="btn btn-secondary" href="https://passport.pluggy.ai/connections" target="_blank" rel="noopener noreferrer">
+                                                <Icon Name="link" Size="15" /><span>Abrir Carteira (passport.pluggy.ai/connections)</span>
                                             </a>
                                         </div>
                                         break;
 
                                     case 3:
                                         <p>
-                                            Crie sua conta pessoal no portal <strong>Meu Pluggy</strong> utilizando o <strong>mesmo e-mail</strong> cadastrado no Dashboard da Pluggy.
+                                            No topo do Pluggy Passport, acesse a aba <strong>Acesso via API</strong> e ative o acesso para gerar seu <strong>Client ID</strong> e <strong>Client Secret</strong> (começa com <code>pluggy_sk_...</code>).
                                         </p>
+                                        <ul class="of-wizard-list">
+                                            <li>No card <strong>Conexões na API</strong>, <strong>marque os bancos</strong> que o InvestProMax poderá ler e clique em <strong>Salvar</strong> até aparecerem como <strong>Disponível na API</strong>.</li>
+                                        </ul>
+                                        <div class="of-wizard-callout">
+                                            <strong>Atenção:</strong> conexões novas não entram automaticamente na API — sempre que adicionar um novo banco na Carteira, volte em <strong>Acesso via API</strong>, marque o banco e clique em <strong>Salvar</strong>.
+                                        </div>
                                         <div class="of-wizard-actions-row">
-                                            <a class="btn btn-secondary" href="https://meu.pluggy.ai" target="_blank" rel="noopener noreferrer">
-                                                <Icon Name="link" Size="15" /><span>Abrir meu.pluggy.ai</span>
+                                            <a class="btn btn-secondary" href="https://passport.pluggy.ai/acesso-api" target="_blank" rel="noopener noreferrer">
+                                                <Icon Name="link" Size="15" /><span>Abrir Acesso via API</span>
                                             </a>
                                         </div>
                                         break;
 
                                     case 4:
                                         <p>
-                                            Dentro do portal <strong>meu.pluggy.ai</strong>, conecte cada banco cujo saldo você deseja acompanhar.
-                                        </p>
-                                        <ul class="of-wizard-list">
-                                            <li>Você será redirecionado ao aplicativo ou site do seu banco para autorizar o compartilhamento pelo Open Finance Brasil.</li>
-                                            <li>No modo gratuito do Meu Pluggy, os saldos são atualizados automaticamente a cada <strong>24 horas</strong>.</li>
-                                        </ul>
-                                        <div class="of-wizard-actions-row">
-                                            <a class="btn btn-secondary" href="https://meu.pluggy.ai" target="_blank" rel="noopener noreferrer">
-                                                <Icon Name="link" Size="15" /><span>Gerenciar bancos no meu.pluggy.ai</span>
-                                            </a>
-                                        </div>
-                                        break;
-
-                                    case 5:
-                                        <p>
-                                            Informe abaixo o <strong>Client ID</strong> e o <strong>Client Secret</strong> copiados na etapa 2.
+                                            Informe abaixo o <strong>Client ID</strong> e o <strong>Client Secret</strong> gerados na etapa 3.
                                             Validaremos as chaves diretamente na Pluggy antes de armazená-las criptografadas para o seu usuário.
                                         </p>
                                         @if (!string.IsNullOrWhiteSpace(_erroCredencialForm))
@@ -182,7 +169,7 @@ else if (_resumo is not null)
                                         <div class="of-cred-form">
                                             <label class="field">
                                                 <span>Client ID</span>
-                                                <input type="text" @bind="_clientIdForm" maxlength="100" placeholder="ex.: 901314b6-a08c-4adf-a49c-058037e5d13f" autocomplete="off" />
+                                                <input type="text" @bind="_clientIdForm" maxlength="100" placeholder="ex.: 00000000-0000-0000-0000-000000000000" autocomplete="off" />
                                             </label>
                                             <label class="field">
                                                 <span>Client Secret</span>
@@ -196,21 +183,32 @@ else if (_resumo is not null)
                                         </div>
                                         break;
 
-                                    case 6:
+                                    case 5:
                                         <p>
-                                            Agora clique no botão abaixo para abrir o widget da Pluggy já no conector <strong>MeuPluggy</strong>, faça login com sua conta do <code>meu.pluggy.ai</code> e selecione o banco para vinculá-lo ao InvestProMax.
+                                            Os bancos marcados como <strong>Disponível na API</strong> no Pluggy Passport são importados automaticamente ao atualizar os saldos.
+                                            Se você ainda não vê seus bancos, confirme que clicou em <strong>Salvar</strong> em <em>Conexões na API</em> e clique em <strong>Atualizar e sincronizar bancos</strong> (ou vincule manualmente abaixo).
                                         </p>
                                         @if (!_resumo.Configurado)
                                         {
                                             <div class="of-wizard-callout">
-                                                Conclua primeiro a <strong>etapa 5</strong> salvando seu Client ID e Client Secret para habilitar o vínculo.
+                                                Conclua primeiro a <strong>etapa 4</strong> salvando seu Client ID e Client Secret para habilitar a sincronização.
                                             </div>
                                         }
                                         <div class="of-wizard-actions-row">
                                             <button type="button" class="btn btn-primary"
+                                                    @onclick="CarregarAsync"
+                                                    disabled="@(!_resumo.Configurado || _carregando || _conectando)">
+                                                <Icon Name="refresh" Size="16" /><span>@(_carregando ? "Sincronizando..." : "Atualizar e sincronizar bancos")</span>
+                                            </button>
+                                            <button type="button" class="btn btn-secondary"
                                                     @onclick="() => IniciarConexaoWidgetAsync(ObterConnectorIdPadrao() ?? 200)"
                                                     disabled="@(!_resumo.Configurado || _conectando)">
                                                 <Icon Name="plus" Size="16" /><span>@(_conectando ? "Abrindo Pluggy..." : "Vincular conta MeuPluggy")</span>
+                                            </button>
+                                            <button type="button" class="btn btn-secondary"
+                                                    @onclick="AbrirModalItemManual"
+                                                    disabled="@(!_resumo.Configurado || _conectando)">
+                                                <Icon Name="link" Size="16" /><span>Vincular por Item ID</span>
                                             </button>
                                         </div>
                                         break;
@@ -223,7 +221,7 @@ else if (_resumo is not null)
                                             Voltar
                                         </button>
                                     }
-                                    @if (numero < 6)
+                                    @if (numero < 5)
                                     {
                                         <button type="button" class="btn btn-secondary" @onclick="() => SelecionarEtapaAssistente(numero + 1)">
                                             Já fiz, próximo
@@ -272,8 +270,8 @@ else if (_resumo is not null)
                     <div class="empty-icon"><Icon Name="bank" Size="28" /></div>
                     <h2>Nenhum banco vinculado ainda</h2>
                     <p>
-                        Conecte seus bancos no portal <strong>meu.pluggy.ai</strong> e clique em
-                        <strong>Vincular banco</strong> para autorizar o acesso e visualizar seus saldos em conta aqui.
+                        Conecte seus bancos no <a href="https://passport.pluggy.ai/connections" target="_blank" rel="noopener noreferrer">passport.pluggy.ai/connections</a>,
+                        marque-os em <a href="https://passport.pluggy.ai/acesso-api" target="_blank" rel="noopener noreferrer">Acesso via API</a> (clique em <strong>Salvar</strong>) e atualize os saldos, ou vincule pelo botão abaixo.
                     </p>
                     <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
                         <button type="button" class="btn btn-primary" @onclick="() => IniciarConexaoWidgetAsync(ObterConnectorIdPadrao() ?? 200)" disabled="@_conectando">
@@ -399,9 +397,11 @@ else if (_resumo is not null)
                 <div>
                     <h2>Bancos e Conectores Disponíveis no Open Finance</h2>
                     <p>
-                        No modo pessoal <strong>Meu Pluggy</strong>, você conecta seus bancos em
-                        <a href="https://meu.pluggy.ai" target="_blank" rel="noopener noreferrer">meu.pluggy.ai</a>
-                        e depois os vincula aqui usando o conector habilitado na sua conta Pluggy.
+                        No <strong>Pluggy Passport</strong>, você conecta seus bancos em
+                        <a href="https://passport.pluggy.ai/connections" target="_blank" rel="noopener noreferrer">passport.pluggy.ai/connections</a>
+                        e compartilha as conexões na aba
+                        <a href="https://passport.pluggy.ai/acesso-api" target="_blank" rel="noopener noreferrer">Acesso via API</a>
+                        para leitura automática pelo InvestProMax.
                     </p>
                 </div>
             </div>
@@ -588,7 +588,7 @@ else if (_resumo is not null)
             <div class="modal-head">
                 <div>
                     <h2>Vincular por Item ID</h2>
-                    <p>Informe o UUID de um Item já conectado no seu Dashboard da Pluggy</p>
+                    <p>Informe o UUID de um Item já conectado no Pluggy Passport ou no Dashboard da Pluggy</p>
                 </div>
                 <button type="button" class="icon-btn" @onclick="FecharModalItemManual"><Icon Name="close" Size="16" /></button>
             </div>
@@ -702,7 +702,7 @@ else if (_resumo is not null)
                 else if (_resumo.Conexoes.Count == 0 && !_assistenteFechadoManual)
                 {
                     _exibirAssistente = true;
-                    _etapaAssistente = 6;
+                    _etapaAssistente = 5;
                 }
             }
         }
@@ -727,7 +727,7 @@ else if (_resumo is not null)
 
     private void SelecionarEtapaAssistente(int etapa)
     {
-        _etapaAssistente = Math.Clamp(etapa, 1, 6);
+        _etapaAssistente = Math.Clamp(etapa, 1, 5);
         _erroCredencialForm = null;
     }
 
@@ -740,7 +740,7 @@ else if (_resumo is not null)
         }
         else if (_resumo?.Configurado == true && _resumo.Conexoes.Count == 0)
         {
-            _etapaAssistente = 6;
+            _etapaAssistente = 5;
         }
     }
 
@@ -768,8 +768,16 @@ else if (_resumo is not null)
             _clientSecretForm = string.Empty;
             _mensagemSucesso = "Credenciais Pluggy validadas e salvas com criptografia!";
             await CarregarAsync();
-            _etapaAssistente = 6;
-            _exibirAssistente = true;
+            if (_resumo?.Conexoes.Count > 0)
+            {
+                _exibirAssistente = false;
+                _assistenteFechadoManual = true;
+            }
+            else
+            {
+                _etapaAssistente = 5;
+                _exibirAssistente = true;
+            }
         }
         catch (ApiException ex)
         {
@@ -891,12 +899,11 @@ else if (_resumo is not null)
 
     private static string ObterTituloEtapa(int etapa) => etapa switch
     {
-        1 => "Criar conta na Pluggy",
-        2 => "Criar aplicação e copiar chaves",
-        3 => "Criar conta no Meu Pluggy",
-        4 => "Conectar seus bancos no Meu Pluggy",
-        5 => "Informar Client ID e Client Secret",
-        6 => "Vincular a conta MeuPluggy",
+        1 => "Criar conta no Pluggy Passport",
+        2 => "Conectar seus bancos na Carteira",
+        3 => "Ativar Acesso via API e compartilhar os bancos",
+        4 => "Informar Client ID e Client Secret",
+        5 => "Sincronizar ou vincular seus bancos",
         _ => string.Empty
     };
 

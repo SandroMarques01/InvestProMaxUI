@@ -31,6 +31,10 @@ public interface IOpenFinanceProvider
         PluggyCredenciais credenciais,
         CancellationToken ct = default);
 
+    Task<IReadOnlyList<PluggyItemSnapshot>> ListarItensAsync(
+        PluggyCredenciais credenciais,
+        CancellationToken ct = default);
+
     Task<PluggyItemSnapshot?> ObterItemAsync(
         PluggyCredenciais credenciais,
         string itemId,

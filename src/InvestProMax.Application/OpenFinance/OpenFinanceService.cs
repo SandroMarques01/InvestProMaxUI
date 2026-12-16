@@ -82,12 +82,15 @@ public sealed class OpenFinanceService : IOpenFinanceService
             conectores = [];
         }
 
+        var itensSincronizados = await SincronizarItensDaPluggyAsync(credenciais, ct);
+
         var conexoes = await _repository.ListarPorUsuarioAsync(_usuarioLogado.UsuarioId, ct);
         var respostas = new List<ConexaoOpenFinanceResponse>(conexoes.Count);
 
         foreach (var conexao in conexoes)
         {
-            respostas.Add(await MontarRespostaConexaoAsync(conexao, credenciais, sincronizarMetadados: true, ct));
+            var precisaConsultarItem = !itensSincronizados.Contains(conexao.ItemId);
+            respostas.Add(await MontarRespostaConexaoAsync(conexao, credenciais, sincronizarMetadados: precisaConsultarItem, ct));
         }
 
         var saldoConsolidado = respostas.Sum(c => c.SaldoTotalEmConta);
@@ -166,6 +169,8 @@ public sealed class OpenFinanceService : IOpenFinanceService
 
             await _credencialRepository.AtualizarAsync(existente, ct);
         }
+
+        await SincronizarItensDaPluggyAsync(credenciais, ct);
 
         return CriarCredencialResponse(existente, clientSecret);
     }
@@ -293,6 +298,71 @@ public sealed class OpenFinanceService : IOpenFinanceService
         }
 
         await _repository.RemoverAsync(conexao, ct);
+    }
+
+    private async Task<HashSet<string>> SincronizarItensDaPluggyAsync(
+        PluggyCredenciais credenciais,
+        CancellationToken ct)
+    {
+        var itensSincronizados = new HashSet<string>(StringComparer.Ordinal);
+
+        try
+        {
+            var itensPluggy = await _provider.ListarItensAsync(credenciais, ct);
+            if (itensPluggy.Count == 0)
+            {
+                return itensSincronizados;
+            }
+
+            var locais = await _repository.ListarPorUsuarioAsync(_usuarioLogado.UsuarioId, ct);
+            var mapaLocais = locais.ToDictionary(c => c.ItemId, StringComparer.Ordinal);
+
+            foreach (var snapshot in itensPluggy)
+            {
+                if (string.IsNullOrWhiteSpace(snapshot.ItemId))
+                {
+                    continue;
+                }
+
+                itensSincronizados.Add(snapshot.ItemId);
+
+                if (!mapaLocais.TryGetValue(snapshot.ItemId, out var existente))
+                {
+                    var nova = new ConexaoOpenFinance
+                    {
+                        UsuarioId = _usuarioLogado.UsuarioId,
+                        ItemId = snapshot.ItemId,
+                        ConnectorId = snapshot.ConnectorId,
+                        ConectorNome = snapshot.ConectorNome,
+                        ImagemUrl = snapshot.ImagemUrl,
+                        CorPrimaria = snapshot.CorPrimaria,
+                        Status = snapshot.Status,
+                        ExecutionStatus = snapshot.ExecutionStatus,
+                        UltimaSincronizacaoUtc = snapshot.UltimaSincronizacaoUtc,
+                        ConsentimentoExpiraEmUtc = snapshot.ConsentimentoExpiraEmUtc,
+                        CriadoEmUtc = DateTime.UtcNow
+                    };
+
+                    await _repository.AdicionarAsync(nova, ct);
+                    mapaLocais[snapshot.ItemId] = nova;
+                }
+                else if (HouveMudancaMetadados(existente, snapshot))
+                {
+                    AplicarSnapshot(existente, snapshot);
+                    await _repository.AtualizarAsync(existente, ct);
+                }
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch
+        {
+            // Falha na descoberta automática não deve bloquear as conexões já persistidas localmente.
+        }
+
+        return itensSincronizados;
     }
 
     private async Task<PluggyCredenciais> GarantirCredenciaisUsuarioAsync(CancellationToken ct)

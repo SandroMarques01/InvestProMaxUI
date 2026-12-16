@@ -127,6 +127,27 @@ public class OpenFinanceIntegrationTests : IClassFixture<OpenFinanceIntegrationT
         resumoPosDeleteA.TotalBancosConectados.Should().Be(0);
     }
 
+    [Fact]
+    public async Task SalvarCredencial_e_ObterResumo_sincronizam_bancos_automaticamente_via_v2_items_com_isolamento()
+    {
+        var (_, clienteAuto) = await CriarUsuarioAutenticadoAsync("of_user_auto");
+        var (_, clienteOutro) = await CriarUsuarioAutenticadoAsync("of_user_outro");
+
+        var putAuto = await clienteAuto.PutAsJsonAsync(
+            "/api/open-finance/credenciais",
+            new SalvarCredencialPluggyRequest("cid-auto", "pluggy_sk_auto_1234"));
+        putAuto.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var resumoAuto = await clienteAuto.GetFromJsonAsync<ResumoOpenFinanceResponse>("/api/open-finance/resumo");
+        resumoAuto!.TotalBancosConectados.Should().Be(1);
+        resumoAuto.Conexoes[0].ItemId.Should().Be("item-passport-inter");
+        resumoAuto.SaldoTotalConsolidado.Should().Be(2500.75m);
+
+        var resumoOutro = await clienteOutro.GetFromJsonAsync<ResumoOpenFinanceResponse>("/api/open-finance/resumo");
+        resumoOutro!.Configurado.Should().BeFalse();
+        resumoOutro.TotalBancosConectados.Should().Be(0);
+    }
+
     private async Task<(Usuario Usuario, HttpClient Cliente)> CriarUsuarioAutenticadoAsync(string nomeUsuario)
     {
         const string senha = "Senha@Teste123";
@@ -206,6 +227,21 @@ public class OpenFinanceIntegrationTests : IClassFixture<OpenFinanceIntegrationT
             [
                 new ConectorOpenFinanceDto(200, "MeuPluggy", "PERSONAL_BANK", true, true, null, "ef294b", "https://meu.pluggy.ai/", "ONLINE", ["ACCOUNTS"])
             ]);
+
+        public Task<IReadOnlyList<PluggyItemSnapshot>> ListarItensAsync(
+            PluggyCredenciais credenciais,
+            CancellationToken ct = default)
+        {
+            if (string.Equals(credenciais.ClientId, "cid-auto", StringComparison.Ordinal))
+            {
+                return Task.FromResult<IReadOnlyList<PluggyItemSnapshot>>(
+                [
+                    new PluggyItemSnapshot("item-passport-inter", 200, "MeuPluggy", null, "ef294b", "UPDATED", "SUCCESS", DateTime.UtcNow, null)
+                ]);
+            }
+
+            return Task.FromResult<IReadOnlyList<PluggyItemSnapshot>>([]);
+        }
 
         public Task<PluggyItemSnapshot?> ObterItemAsync(
             PluggyCredenciais credenciais,

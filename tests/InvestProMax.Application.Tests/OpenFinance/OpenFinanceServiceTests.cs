@@ -92,6 +92,9 @@ public class OpenFinanceServiceTests
                 It.Is<CredencialPluggy>(c => c.UsuarioId == _usuarioId && c.ClientId == "cid-novo" && c.ClientSecretCriptografado == "v1:cipher"),
                 It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
+        _provider
+            .Setup(p => p.ListarItensAsync(It.IsAny<PluggyCredenciais>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
 
         var resp = await CriarSut().SalvarCredencialAsync(new SalvarCredencialPluggyRequest(" cid-novo ", " pluggy_sk_abc123456789 "));
 
@@ -131,6 +134,9 @@ public class OpenFinanceServiceTests
         _criptografia.Setup(c => c.Criptografar("pluggy_sk_novo_9999")).Returns("v1:new");
         _repository.Setup(r => r.ZerarDoUsuarioAsync(_usuarioId, It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
         _credencialRepository.Setup(r => r.AtualizarAsync(existente, It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        _provider
+            .Setup(p => p.ListarItensAsync(It.IsAny<PluggyCredenciais>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
 
         var resp = await CriarSut().SalvarCredencialAsync(new SalvarCredencialPluggyRequest("cid-novo", "pluggy_sk_novo_9999"));
 
@@ -153,6 +159,9 @@ public class OpenFinanceServiceTests
         _credencialRepository.Setup(r => r.ObterPorUsuarioAsync(_usuarioId, It.IsAny<CancellationToken>())).ReturnsAsync(existente);
         _criptografia.Setup(c => c.Criptografar("pluggy_sk_rotacionado_8888")).Returns("v1:rotated");
         _credencialRepository.Setup(r => r.AtualizarAsync(existente, It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        _provider
+            .Setup(p => p.ListarItensAsync(It.IsAny<PluggyCredenciais>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
 
         await CriarSut().SalvarCredencialAsync(new SalvarCredencialPluggyRequest("cid-igual", "pluggy_sk_rotacionado_8888"));
 
@@ -305,6 +314,8 @@ public class OpenFinanceServiceTests
             {
                 new(200, "MeuPluggy", "PERSONAL_BANK", true, true, null, "ef294b", "https://meu.pluggy.ai/", "ONLINE", ["ACCOUNTS"])
             });
+        _provider.Setup(p => p.ListarItensAsync(It.IsAny<PluggyCredenciais>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
         _repository.Setup(r => r.ListarPorUsuarioAsync(_usuarioId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<ConexaoOpenFinance> { c1, c2 });
 
@@ -345,5 +356,73 @@ public class OpenFinanceServiceTests
 
         _provider.Verify(p => p.RemoverItemAsync(It.IsAny<PluggyCredenciais>(), "item-del", It.IsAny<CancellationToken>()), Times.Once);
         _repository.Verify(r => r.RemoverAsync(conexao, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task ObterResumoAsync_importa_novos_bancos_via_ListarItensAsync_sem_rechamar_ObterItemAsync()
+    {
+        ConfigurarCredencialUsuario();
+        var armazenadas = new List<ConexaoOpenFinance>();
+        var snapshot = new PluggyItemSnapshot("item-inter", 200, "Inter", null, "FF7A00", "UPDATED", "SUCCESS", DateTime.UtcNow, null);
+
+        _provider.Setup(p => p.ListarConectoresDisponiveisAsync(It.IsAny<PluggyCredenciais>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+        _provider.Setup(p => p.ListarItensAsync(It.IsAny<PluggyCredenciais>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([snapshot]);
+        _repository.Setup(r => r.ListarPorUsuarioAsync(_usuarioId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => armazenadas);
+        _repository.Setup(r => r.AdicionarAsync(It.IsAny<ConexaoOpenFinance>(), It.IsAny<CancellationToken>()))
+            .Callback<ConexaoOpenFinance, CancellationToken>((c, _) => armazenadas.Add(c))
+            .Returns(Task.CompletedTask);
+        _provider.Setup(p => p.ListarContasBancariasAsync(It.IsAny<PluggyCredenciais>(), "item-inter", It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new("acc-inter", "Conta Inter", null, "CHECKING_ACCOUNT", "78-8", "0001/78-8", "BRL", 85.08m, 85.08m, null, null)]);
+
+        var resumo = await CriarSut().ObterResumoAsync();
+
+        resumo.TotalBancosConectados.Should().Be(1);
+        resumo.SaldoTotalConsolidado.Should().Be(85.08m);
+        _provider.Verify(p => p.ObterItemAsync(It.IsAny<PluggyCredenciais>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        _repository.Verify(r => r.AdicionarAsync(It.Is<ConexaoOpenFinance>(c => c.ItemId == "item-inter" && c.UsuarioId == _usuarioId), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task ObterResumoAsync_quando_ListarItensAsync_falha_mantem_conexoes_locais()
+    {
+        ConfigurarCredencialUsuario();
+        var local = new ConexaoOpenFinance { UsuarioId = _usuarioId, ItemId = "item-local", ConnectorId = 200, ConectorNome = "MeuPluggy", Status = "UPDATED" };
+
+        _provider.Setup(p => p.ListarConectoresDisponiveisAsync(It.IsAny<PluggyCredenciais>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+        _provider.Setup(p => p.ListarItensAsync(It.IsAny<PluggyCredenciais>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new RegraDeNegocioException("Erro temporário v2/items"));
+        _repository.Setup(r => r.ListarPorUsuarioAsync(_usuarioId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([local]);
+        _provider.Setup(p => p.ObterItemAsync(It.IsAny<PluggyCredenciais>(), "item-local", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PluggyItemSnapshot("item-local", 200, "MeuPluggy", null, null, "UPDATED", null, null, null));
+        _provider.Setup(p => p.ListarContasBancariasAsync(It.IsAny<PluggyCredenciais>(), "item-local", It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new("a1", "CC", null, "CHECKING_ACCOUNT", "1", "1", "BRL", 100m, null, null, null)]);
+
+        var resumo = await CriarSut().ObterResumoAsync();
+
+        resumo.TotalBancosConectados.Should().Be(1);
+        resumo.SaldoTotalConsolidado.Should().Be(100m);
+    }
+
+    [Fact]
+    public async Task SalvarCredencialAsync_dispara_sincronizacao_inicial_via_ListarItensAsync()
+    {
+        _criptografia.Setup(c => c.EstaConfigurada).Returns(true);
+        _provider.Setup(p => p.ValidarCredenciaisAsync(It.IsAny<PluggyCredenciais>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        _credencialRepository.Setup(r => r.ObterPorUsuarioAsync(_usuarioId, It.IsAny<CancellationToken>())).ReturnsAsync((CredencialPluggy?)null);
+        _criptografia.Setup(c => c.Criptografar("pluggy_sk_12345678")).Returns("v1:cipher");
+        _credencialRepository.Setup(r => r.AdicionarAsync(It.IsAny<CredencialPluggy>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        _provider.Setup(p => p.ListarItensAsync(It.IsAny<PluggyCredenciais>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new("item-auto", 200, "Nubank", null, null, "UPDATED", "SUCCESS", DateTime.UtcNow, null)]);
+        _repository.Setup(r => r.ListarPorUsuarioAsync(_usuarioId, It.IsAny<CancellationToken>())).ReturnsAsync([]);
+        _repository.Setup(r => r.AdicionarAsync(It.IsAny<ConexaoOpenFinance>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+
+        await CriarSut().SalvarCredencialAsync(new SalvarCredencialPluggyRequest("cid", "pluggy_sk_12345678"));
+
+        _repository.Verify(r => r.AdicionarAsync(It.Is<ConexaoOpenFinance>(c => c.ItemId == "item-auto" && c.UsuarioId == _usuarioId), It.IsAny<CancellationToken>()), Times.Once);
     }
 }
