@@ -22,6 +22,7 @@ public static class DependencyInjection
     public static IServiceCollection AddSharedUI(this IServiceCollection services)
     {
         services.AddScoped<AuthState>();
+        services.AddScoped<CarteiraContextoState>();
         services.AddScoped<AuthenticationStateProvider, InvestProMaxAuthStateProvider>();
         services.TryAddScoped<IBiometricAuthService, NullBiometricAuthService>();
         services.AddAuthorizationCore();

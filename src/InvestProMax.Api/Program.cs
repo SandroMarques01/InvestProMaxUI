@@ -363,6 +363,7 @@ app.UseCors(PoliticaCors);
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseMiddleware<CarteiraCompartilhadaMiddleware>();
 
 // Health check endpoint para monitoramento do Render e testes locais
 app.MapGet("/health", () => Results.Ok(new { status = "Healthy", timestamp = DateTime.UtcNow }))

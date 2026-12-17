@@ -64,6 +64,46 @@ namespace InvestProMax.Infrastructure.Migrations
                     b.ToTable("Ativos", (string)null);
                 });
 
+            modelBuilder.Entity("InvestProMax.Domain.Entidades.CompartilhamentoCarteira", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("AtualizadoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("ConvidadoUsuarioId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CriadoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("NivelPermissao")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("PermiteContasAPagar")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("PermiteInvestimentos")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("PermiteOpenFinance")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid>("TitularUsuarioId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ConvidadoUsuarioId");
+
+                    b.HasIndex("TitularUsuarioId", "ConvidadoUsuarioId")
+                        .IsUnique();
+
+                    b.ToTable("CompartilhamentosCarteira", (string)null);
+                });
+
             modelBuilder.Entity("InvestProMax.Domain.Entidades.ConexaoOpenFinance", b =>
                 {
                     b.Property<Guid>("Id")
@@ -646,6 +686,25 @@ namespace InvestProMax.Infrastructure.Migrations
                     b.Navigation("Usuario");
                 });
 
+            modelBuilder.Entity("InvestProMax.Domain.Entidades.CompartilhamentoCarteira", b =>
+                {
+                    b.HasOne("InvestProMax.Domain.Entidades.Usuario", "Convidado")
+                        .WithMany("CompartilhamentosRecebidos")
+                        .HasForeignKey("ConvidadoUsuarioId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("InvestProMax.Domain.Entidades.Usuario", "Titular")
+                        .WithMany("CompartilhamentosConcedidos")
+                        .HasForeignKey("TitularUsuarioId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Convidado");
+
+                    b.Navigation("Titular");
+                });
+
             modelBuilder.Entity("InvestProMax.Domain.Entidades.ConexaoOpenFinance", b =>
                 {
                     b.HasOne("InvestProMax.Domain.Entidades.Usuario", "Usuario")
@@ -825,6 +884,10 @@ namespace InvestProMax.Infrastructure.Migrations
             modelBuilder.Entity("InvestProMax.Domain.Entidades.Usuario", b =>
                 {
                     b.Navigation("Ativos");
+
+                    b.Navigation("CompartilhamentosConcedidos");
+
+                    b.Navigation("CompartilhamentosRecebidos");
 
                     b.Navigation("ConexoesOpenFinance");
 

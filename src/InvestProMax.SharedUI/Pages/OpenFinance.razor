@@ -1,6 +1,7 @@
 @page "/open-finance"
 @implements IAsyncDisposable
 @inject IInvestProMaxApiClient ApiClient
+@inject CarteiraContextoState CarteiraContexto
 @inject NavigationManager Navegacao
 @inject IJSRuntime Js
 @using System.Globalization
@@ -17,18 +18,24 @@
         </button>
         @if (_resumo?.Configurado == true)
         {
-            <button type="button" class="btn btn-secondary" @onclick="AbrirModalCredenciais" disabled="@_conectando">
-                <Icon Name="settings" Size="16" /><span>Configurar credenciais</span>
-            </button>
-            <button type="button" class="btn btn-secondary" @onclick="AlternarAssistente">
-                <Icon Name="alert" Size="16" /><span>@(_exibirAssistente ? "Ocultar guia" : "Guia passo a passo")</span>
-            </button>
-            <button type="button" class="btn btn-secondary" @onclick="AbrirModalItemManual" disabled="@_conectando">
-                <Icon Name="link" Size="16" /><span>Vincular por Item ID</span>
-            </button>
-            <button type="button" class="btn btn-primary" @onclick="() => IniciarConexaoWidgetAsync(ObterConnectorIdPadrao())" disabled="@_conectando">
-                <Icon Name="plus" Size="16" /><span>@(_conectando ? "Abrindo Pluggy..." : "Vincular banco")</span>
-            </button>
+            @if (!CarteiraContexto.EstaEmCarteiraCompartilhada)
+            {
+                <button type="button" class="btn btn-secondary" @onclick="AbrirModalCredenciais" disabled="@_conectando">
+                    <Icon Name="settings" Size="16" /><span>Configurar credenciais</span>
+                </button>
+                <button type="button" class="btn btn-secondary" @onclick="AlternarAssistente">
+                    <Icon Name="alert" Size="16" /><span>@(_exibirAssistente ? "Ocultar guia" : "Guia passo a passo")</span>
+                </button>
+            }
+            @if (CarteiraContexto.PodeEditar)
+            {
+                <button type="button" class="btn btn-secondary" @onclick="AbrirModalItemManual" disabled="@_conectando">
+                    <Icon Name="link" Size="16" /><span>Vincular por Item ID</span>
+                </button>
+                <button type="button" class="btn btn-primary" @onclick="() => IniciarConexaoWidgetAsync(ObterConnectorIdPadrao())" disabled="@_conectando">
+                    <Icon Name="plus" Size="16" /><span>@(_conectando ? "Abrindo Pluggy..." : "Vincular banco")</span>
+                </button>
+            }
         }
     </div>
 </header>
@@ -58,9 +65,19 @@ else if (_resumo is not null && !_resumo.ServidorConfigurado)
         </p>
     </div>
 }
+else if (_resumo is not null && !_resumo.Configurado && CarteiraContexto.EstaEmCarteiraCompartilhada)
+{
+    <div class="card state-card">
+        <div class="empty-icon"><Icon Name="bank" Size="28" /></div>
+        <h2>Open Finance não configurado nesta carteira</h2>
+        <p style="max-width: 540px; margin: 8px auto 0; color: var(--muted); font-size: 13px; line-height: 1.6;">
+            O titular desta carteira ainda não cadastrou as credenciais da Pluggy. Por segurança, somente o titular pode configurar ou alterar credenciais Open Finance.
+        </p>
+    </div>
+}
 else if (_resumo is not null)
 {
-    @if (!_resumo.Configurado || _exibirAssistente)
+    @if ((!_resumo.Configurado || _exibirAssistente) && !CarteiraContexto.EstaEmCarteiraCompartilhada)
     {
         <section class="card of-wizard">
             <div class="of-wizard-head">
@@ -292,18 +309,25 @@ else if (_resumo is not null)
                 <div class="card state-card">
                     <div class="empty-icon"><Icon Name="bank" Size="28" /></div>
                     <h2>Nenhum banco vinculado ainda</h2>
-                    <p>
-                        Conecte seus bancos no <a href="https://passport.pluggy.ai/connections" target="_blank" rel="noopener noreferrer">passport.pluggy.ai/connections</a>,
-                        marque-os em <a href="https://passport.pluggy.ai/acesso-api" target="_blank" rel="noopener noreferrer">Acesso via API</a>, copie o <code>itemId</code> exibido abaixo de cada banco e clique em <strong>Vincular por Item ID</strong>.
-                    </p>
-                    <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
-                        <button type="button" class="btn btn-primary" @onclick="AbrirModalItemManual" disabled="@_conectando">
-                            <Icon Name="link" Size="16" /><span>Vincular por Item ID</span>
-                        </button>
-                        <button type="button" class="btn btn-secondary" @onclick="() => IniciarConexaoWidgetAsync(ObterConnectorIdPadrao() ?? 200)" disabled="@_conectando">
-                            <Icon Name="plus" Size="16" /><span>Conectar via widget</span>
-                        </button>
-                    </div>
+                    @if (CarteiraContexto.PodeEditar)
+                    {
+                        <p>
+                            Conecte seus bancos no <a href="https://passport.pluggy.ai/connections" target="_blank" rel="noopener noreferrer">passport.pluggy.ai/connections</a>,
+                            marque-os em <a href="https://passport.pluggy.ai/acesso-api" target="_blank" rel="noopener noreferrer">Acesso via API</a>, copie o <code>itemId</code> exibido abaixo de cada banco e clique em <strong>Vincular por Item ID</strong>.
+                        </p>
+                        <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
+                            <button type="button" class="btn btn-primary" @onclick="AbrirModalItemManual" disabled="@_conectando">
+                                <Icon Name="link" Size="16" /><span>Vincular por Item ID</span>
+                            </button>
+                            <button type="button" class="btn btn-secondary" @onclick="() => IniciarConexaoWidgetAsync(ObterConnectorIdPadrao() ?? 200)" disabled="@_conectando">
+                                <Icon Name="plus" Size="16" /><span>Conectar via widget</span>
+                            </button>
+                        </div>
+                    }
+                    else
+                    {
+                        <p>O titular desta carteira ainda não vinculou nenhum banco no Open Finance.</p>
+                    }
                 </div>
             }
             else
@@ -327,9 +351,12 @@ else if (_resumo is not null)
                                     <div class="of-bank-title-wrap">
                                         <div class="of-bank-title-row">
                                             <h3>@conexao.NomeExibicao</h3>
-                                            <button type="button" class="icon-btn" title="Definir nome/apelido do banco" @onclick="() => AbrirModalApelido(conexao)">
-                                                <Icon Name="edit" Size="14" />
-                                            </button>
+                                            @if (CarteiraContexto.PodeEditar)
+                                            {
+                                                <button type="button" class="icon-btn" title="Definir nome/apelido do banco" @onclick="() => AbrirModalApelido(conexao)">
+                                                    <Icon Name="edit" Size="14" />
+                                                </button>
+                                            }
                                             <span class="badge @ObterClasseStatus(conexao.Status)">@TraduzirStatus(conexao.Status)</span>
                                         </div>
                                         <div class="of-bank-meta">
@@ -350,14 +377,17 @@ else if (_resumo is not null)
                                         <span>Saldo no banco</span>
                                         <strong>@FormatarMoeda(conexao.SaldoTotalEmConta)</strong>
                                     </div>
-                                    <div class="row-actions">
-                                        <button type="button" title="Reautorizar / atualizar conexão no widget" @onclick="() => ReautorizarConexaoAsync(conexao)" disabled="@_conectando">
-                                            <Icon Name="refresh" Size="14" />
-                                        </button>
-                                        <button type="button" class="danger" title="Desvincular banco" @onclick="() => AbrirModalRemover(conexao)">
-                                            <Icon Name="trash" Size="14" />
-                                        </button>
-                                    </div>
+                                    @if (CarteiraContexto.PodeEditar)
+                                    {
+                                        <div class="row-actions">
+                                            <button type="button" title="Reautorizar / atualizar conexão no widget" @onclick="() => ReautorizarConexaoAsync(conexao)" disabled="@_conectando">
+                                                <Icon Name="refresh" Size="14" />
+                                            </button>
+                                            <button type="button" class="danger" title="Desvincular banco" @onclick="() => AbrirModalRemover(conexao)">
+                                                <Icon Name="trash" Size="14" />
+                                            </button>
+                                        </div>
+                                    }
                                 </div>
                             </header>
 
@@ -484,10 +514,13 @@ else if (_resumo is not null)
                                 </p>
                             }
 
-                            <button type="button" class="btn btn-secondary" style="width: 100%; justify-content: center;"
-                                    @onclick="() => IniciarConexaoWidgetAsync(conector.Id)" disabled="@_conectando">
-                                <Icon Name="plus" Size="15" /><span>Vincular via @conector.Nome</span>
-                            </button>
+                            @if (CarteiraContexto.PodeEditar)
+                            {
+                                <button type="button" class="btn btn-secondary" style="width: 100%; justify-content: center;"
+                                        @onclick="() => IniciarConexaoWidgetAsync(conector.Id)" disabled="@_conectando">
+                                    <Icon Name="plus" Size="15" /><span>Vincular via @conector.Nome</span>
+                                </button>
+                            }
                         </div>
                     }
                 </div>

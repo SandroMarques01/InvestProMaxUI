@@ -29,3 +29,9 @@ public enum StatusCadastroUsuario
     PendenteAprovacaoAdmin = 2,
     Rejeitado = 3
 }
+
+public enum NivelPermissaoCompartilhamento
+{
+    SomenteLeitura = 1,
+    LeituraEEscrita = 2
+}

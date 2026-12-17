@@ -115,4 +115,10 @@ public interface IInvestProMaxApiClient
     Task<ConexaoOpenFinanceResponse> RegistrarConexaoOpenFinanceAsync(RegistrarConexaoOpenFinanceRequest request, CancellationToken ct = default);
     Task<ConexaoOpenFinanceResponse> AtualizarApelidoConexaoOpenFinanceAsync(Guid id, AtualizarApelidoConexaoRequest request, CancellationToken ct = default);
     Task RemoverConexaoOpenFinanceAsync(Guid id, bool revogarNaPluggy = false, CancellationToken ct = default);
+
+    // Compartilhamentos
+    Task<ResumoCompartilhamentosResponse> ObterResumoCompartilhamentosAsync(CancellationToken ct = default);
+    Task<CompartilhamentoConcedidoDto> CriarCompartilhamentoAsync(CriarCompartilhamentoRequest request, CancellationToken ct = default);
+    Task<CompartilhamentoConcedidoDto> AtualizarCompartilhamentoAsync(Guid id, AtualizarCompartilhamentoRequest request, CancellationToken ct = default);
+    Task RemoverCompartilhamentoAsync(Guid id, CancellationToken ct = default);
 }

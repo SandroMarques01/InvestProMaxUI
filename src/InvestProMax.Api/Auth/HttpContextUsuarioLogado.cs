@@ -13,7 +13,7 @@ public class HttpContextUsuarioLogado : IUsuarioLogado
 
     public bool EstaAutenticado => _httpContextAccessor.HttpContext?.User.Identity?.IsAuthenticated ?? false;
 
-    public Guid UsuarioId
+    public Guid UsuarioAutenticadoId
     {
         get
         {
@@ -29,4 +29,21 @@ public class HttpContextUsuarioLogado : IUsuarioLogado
             return id;
         }
     }
+
+    public Guid UsuarioId
+    {
+        get
+        {
+            var httpContext = _httpContextAccessor.HttpContext;
+            if (httpContext?.Items.TryGetValue(CarteiraCompartilhadaConstantes.ItemUsuarioEfetivo, out var efetivo) == true
+                && efetivo is Guid titularId)
+            {
+                return titularId;
+            }
+
+            return UsuarioAutenticadoId;
+        }
+    }
+
+    public bool EstaEmCarteiraCompartilhada => UsuarioId != UsuarioAutenticadoId;
 }

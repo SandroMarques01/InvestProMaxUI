@@ -34,4 +34,6 @@ public class Usuario : EntidadeBase
     public ICollection<RefreshToken> RefreshTokens { get; set; } = new List<RefreshToken>();
     public ICollection<ConexaoOpenFinance> ConexoesOpenFinance { get; set; } = new List<ConexaoOpenFinance>();
     public CredencialPluggy? CredencialPluggy { get; set; }
+    public ICollection<CompartilhamentoCarteira> CompartilhamentosConcedidos { get; set; } = new List<CompartilhamentoCarteira>();
+    public ICollection<CompartilhamentoCarteira> CompartilhamentosRecebidos { get; set; } = new List<CompartilhamentoCarteira>();
 }

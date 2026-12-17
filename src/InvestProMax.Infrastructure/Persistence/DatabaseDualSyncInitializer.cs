@@ -85,6 +85,24 @@ public static class DatabaseDualSyncInitializer
             );
 
             CREATE UNIQUE INDEX IF NOT EXISTS "IX_CredenciaisPluggy_UsuarioId" ON "CredenciaisPluggy" ("UsuarioId");
+
+            CREATE TABLE IF NOT EXISTS "CompartilhamentosCarteira" (
+                "Id" uuid NOT NULL,
+                "TitularUsuarioId" uuid NOT NULL,
+                "ConvidadoUsuarioId" uuid NOT NULL,
+                "NivelPermissao" integer NOT NULL,
+                "PermiteInvestimentos" boolean NOT NULL,
+                "PermiteContasAPagar" boolean NOT NULL,
+                "PermiteOpenFinance" boolean NOT NULL,
+                "CriadoEmUtc" timestamp with time zone NOT NULL,
+                "AtualizadoEmUtc" timestamp with time zone NOT NULL,
+                CONSTRAINT "PK_CompartilhamentosCarteira" PRIMARY KEY ("Id"),
+                CONSTRAINT "FK_CompartilhamentosCarteira_Usuarios_TitularUsuarioId" FOREIGN KEY ("TitularUsuarioId") REFERENCES "Usuarios" ("Id") ON DELETE RESTRICT,
+                CONSTRAINT "FK_CompartilhamentosCarteira_Usuarios_ConvidadoUsuarioId" FOREIGN KEY ("ConvidadoUsuarioId") REFERENCES "Usuarios" ("Id") ON DELETE RESTRICT
+            );
+
+            CREATE UNIQUE INDEX IF NOT EXISTS "IX_CompartilhamentosCarteira_TitularUsuarioId_ConvidadoUsuarioId" ON "CompartilhamentosCarteira" ("TitularUsuarioId", "ConvidadoUsuarioId");
+            CREATE INDEX IF NOT EXISTS "IX_CompartilhamentosCarteira_ConvidadoUsuarioId" ON "CompartilhamentosCarteira" ("ConvidadoUsuarioId");
             """;
 
         await supabase.Database.ExecuteSqlRawAsync(sqlMigracaoIdempotente, ct);
@@ -511,6 +529,35 @@ public static class DatabaseDualSyncInitializer
             }
         }
         if (novasCredenciaisLocal) await localDb.SaveChangesAsync(ct);
+
+        // 15. CompartilhamentosCarteira
+        var compartilhamentosLocais = await localDb.CompartilhamentosCarteira.AsNoTracking().ToListAsync(ct);
+        var compartilhamentosRemotos = await supabaseDb.CompartilhamentosCarteira.ToDictionaryAsync(c => c.Id, ct);
+        foreach (var cc in compartilhamentosLocais)
+        {
+            var clone = (CompartilhamentoCarteira)ReplicaSaveChangesInterceptor.ClonarEntidadeSemNavegacao(cc)!;
+            if (compartilhamentosRemotos.TryGetValue(cc.Id, out var existente))
+            {
+                supabaseDb.Entry(existente).CurrentValues.SetValues(clone);
+            }
+            else
+            {
+                await supabaseDb.CompartilhamentosCarteira.AddAsync(clone, ct);
+            }
+        }
+        await supabaseDb.SaveChangesAsync(ct);
+
+        var idsCompartilhamentosLocais = compartilhamentosLocais.Select(c => c.Id).ToHashSet();
+        var novosCompartilhamentosLocal = false;
+        foreach (var (id, r) in compartilhamentosRemotos)
+        {
+            if (!idsCompartilhamentosLocais.Contains(id))
+            {
+                await localDb.CompartilhamentosCarteira.AddAsync((CompartilhamentoCarteira)ReplicaSaveChangesInterceptor.ClonarEntidadeSemNavegacao(r)!, ct);
+                novosCompartilhamentosLocal = true;
+            }
+        }
+        if (novosCompartilhamentosLocal) await localDb.SaveChangesAsync(ct);
 
         logger.LogInformation(
             "Sincronização concluída com sucesso: {Usuarios} usuários, {Papeis} papéis, {Transacoes} transações, {Dividendos} dividendos, {Alugueis} aluguéis, {Ativos} ativos, {Inventarios} inventários.",

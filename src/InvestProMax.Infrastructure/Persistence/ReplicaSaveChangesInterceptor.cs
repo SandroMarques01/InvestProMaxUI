@@ -179,6 +179,7 @@ public sealed class ReplicaSaveChangesInterceptor : SaveChangesInterceptor
             RefreshToken => 2,
             ConexaoOpenFinance => 2,
             CredencialPluggy => 2,
+            CompartilhamentoCarteira => 2,
             PapelSegmento => 3,
             Transacao => 3,
             Dividendo => 3,
@@ -355,6 +356,18 @@ public sealed class ReplicaSaveChangesInterceptor : SaveChangesInterceptor
             ClientSecretCriptografado = cp.ClientSecretCriptografado,
             CriadoEmUtc = NormalizarUtc(cp.CriadoEmUtc),
             AtualizadoEmUtc = NormalizarUtc(cp.AtualizadoEmUtc)
+        },
+        CompartilhamentoCarteira cc => new CompartilhamentoCarteira
+        {
+            Id = cc.Id,
+            TitularUsuarioId = cc.TitularUsuarioId,
+            ConvidadoUsuarioId = cc.ConvidadoUsuarioId,
+            NivelPermissao = cc.NivelPermissao,
+            PermiteInvestimentos = cc.PermiteInvestimentos,
+            PermiteContasAPagar = cc.PermiteContasAPagar,
+            PermiteOpenFinance = cc.PermiteOpenFinance,
+            CriadoEmUtc = NormalizarUtc(cc.CriadoEmUtc),
+            AtualizadoEmUtc = NormalizarUtc(cc.AtualizadoEmUtc)
         },
         _ => null
     };

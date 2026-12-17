@@ -104,7 +104,9 @@ public sealed class OpenFinanceService : IOpenFinanceService
             ConectoresDisponiveis: conectores,
             Conexoes: respostas,
             ServidorConfigurado: true,
-            Credencial: CriarCredencialResponse(entidadeCredencial, credenciais.ClientSecret));
+            Credencial: _usuarioLogado.EstaEmCarteiraCompartilhada
+                ? null
+                : CriarCredencialResponse(entidadeCredencial, credenciais.ClientSecret));
     }
 
     public async Task<CredencialPluggyResponse> ObterCredencialAsync(CancellationToken ct = default)

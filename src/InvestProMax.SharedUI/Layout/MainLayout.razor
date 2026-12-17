@@ -1,6 +1,8 @@
 @inherits LayoutComponentBase
+@implements IDisposable
 @inject IInvestProMaxApiClient ApiClient
 @inject AuthState AuthState
+@inject CarteiraContextoState CarteiraContexto
 @inject NavigationManager Navegacao
 @inject IJSRuntime Js
 @using System.ComponentModel.DataAnnotations
@@ -53,6 +55,35 @@
                         </button>
                     }
                 </div>
+
+                @if (CarteiraContexto.CarteirasDisponiveis.Count > 0)
+                {
+                    @if (!_collapsed)
+                    {
+                        <div class="wallet-switcher">
+                            <label for="wallet-select">Carteira ativa</label>
+                            <select id="wallet-select"
+                                    value="@(CarteiraContexto.TitularAtivoUsuarioId?.ToString() ?? string.Empty)"
+                                    @onchange="AoTrocarCarteiraSelect">
+                                <option value="">Minha carteira (@(context.User.Identity?.Name ?? "Pessoal"))</option>
+                                @foreach (var c in CarteiraContexto.CarteirasDisponiveis)
+                                {
+                                    <option value="@c.TitularUsuarioId">
+                                        @c.TitularNome (@(c.NivelPermissao == NivelPermissaoCompartilhamento.SomenteLeitura ? "Leitura" : "Edição"))
+                                    </option>
+                                }
+                            </select>
+                        </div>
+                    }
+                    else if (CarteiraContexto.EstaEmCarteiraCompartilhada)
+                    {
+                        <button type="button" class="side-search-collapsed-btn" style="color: var(--primary);"
+                                @onclick="VoltarParaMinhaCarteira"
+                                title="Visualizando carteira compartilhada — clique para voltar à sua carteira">
+                            <Icon Name="link" Size="18" />
+                        </button>
+                    }
+                }
 
                 <nav class="side-nav">
                     @{
@@ -129,6 +160,13 @@
                                     <div class="item-text">
                                         <strong>Minha conta / E-mail</strong>
                                         <small>Gerenciar dados cadastrais</small>
+                                    </div>
+                                </button>
+                                <button type="button" class="user-popover-item" @onclick="IrParaCompartilhamento">
+                                    <Icon Name="link" Size="16" />
+                                    <div class="item-text">
+                                        <strong>Compartilhamento</strong>
+                                        <small>Compartilhar carteira ou alternar acesso</small>
                                     </div>
                                 </button>
                                 @if (EhAdmin(context.User))
@@ -214,7 +252,29 @@
     </AuthorizeView>
 
     <main class="main-content @(_collapsed ? "collapsed" : "")">
-        @Body
+        @if (CarteiraContexto.EstaEmCarteiraCompartilhada && CarteiraContexto.CarteiraAtiva is { } carteiraAtiva)
+        {
+            <div class="shared-wallet-banner" role="status">
+                <div class="shared-wallet-banner-info">
+                    <span class="badge @(carteiraAtiva.NivelPermissao == NivelPermissaoCompartilhamento.SomenteLeitura ? "badge-info" : "badge-positive")">
+                        @(carteiraAtiva.NivelPermissao == NivelPermissaoCompartilhamento.SomenteLeitura ? "Somente leitura" : "Leitura e edição")
+                    </span>
+                    <div>
+                        <strong>Visualizando a carteira de @carteiraAtiva.TitularNome (@@@carteiraAtiva.TitularNomeUsuario)</strong>
+                        <small>Módulos liberados: @ObterDescricaoModulos(carteiraAtiva)</small>
+                    </div>
+                </div>
+                <div class="shared-wallet-banner-actions">
+                    <a class="btn btn-secondary" href="/configuracoes?aba=compartilhamento">Gerenciar acessos</a>
+                    <button type="button" class="btn btn-primary" @onclick="VoltarParaMinhaCarteira">
+                        Voltar para minha carteira
+                    </button>
+                </div>
+            </div>
+        }
+        <div @key="CarteiraContexto.VersaoContexto">
+            @Body
+        </div>
     </main>
 </div>
 
@@ -280,23 +340,24 @@
         string TituloMobile,
         string Icone,
         string PalavrasChave,
+        string Modulo,
         bool MatchAll = false,
         bool ApenasNaBusca = false);
 
     private static readonly IReadOnlyList<ItemMenuNavegacao> TodosItensMenu =
     [
-        new("", "Dashboard", "Dashboard", "dashboard", "dashboard inicio painel resumo indicadores", MatchAll: true),
-        new("papeis-geral", "Papéis", "Papéis", "papers", "papeis carteira visao geral acoes fiis bdrs etfs cotacoes"),
-        new("papeis", "Cadastro de papéis", "Cad. Papéis", "papers", "cadastro de papeis tickers desdobramento grupamento", ApenasNaBusca: true),
-        new("transacoes", "Transações", "Transações", "transaction", "transacoes compras vendas operacoes ordens"),
-        new("dividendos", "Dividendos", "Dividendos", "dividend", "dividendos proventos jcp rendimentos aluguel"),
-        new("inventario", "Inventário", "Inventário", "inventory", "inventario fechamento mensal patrimonio"),
-        new("evolucao-patrimonial", "Evolução Patrimonial", "Evolução", "evolution", "evolucao patrimonial anual historico"),
-        new("ativos", "Ativos", "Ativos", "assets", "ativos renda fixa variavel patrimonio"),
-        new("contas-a-pagar", "Contas a pagar", "Contas", "bills", "contas a pagar faturas despesas boletos"),
-        new("open-finance", "Open Finance", "Bancos", "bank", "open finance bancos pluggy meu pluggy saldo conta corrente poupanca"),
-        new("segmentos", "Segmentos", "Segmentos", "segments", "segmentos setores classificacao"),
-        new("configuracoes", "Configurações", "Config.", "settings", "configuracoes importar b3 backup mongo senha conta usuarios ambiente")
+        new("", "Dashboard", "Dashboard", "dashboard", "dashboard inicio painel resumo indicadores", "investimentos", MatchAll: true),
+        new("papeis-geral", "Papéis", "Papéis", "papers", "papeis carteira visao geral acoes fiis bdrs etfs cotacoes", "investimentos"),
+        new("papeis", "Cadastro de papéis", "Cad. Papéis", "papers", "cadastro de papeis tickers desdobramento grupamento", "investimentos", ApenasNaBusca: true),
+        new("transacoes", "Transações", "Transações", "transaction", "transacoes compras vendas operacoes ordens", "investimentos"),
+        new("dividendos", "Dividendos", "Dividendos", "dividend", "dividendos proventos jcp rendimentos aluguel", "investimentos"),
+        new("inventario", "Inventário", "Inventário", "inventory", "inventario fechamento mensal patrimonio", "investimentos"),
+        new("evolucao-patrimonial", "Evolução Patrimonial", "Evolução", "evolution", "evolucao patrimonial anual historico", "investimentos"),
+        new("ativos", "Ativos", "Ativos", "assets", "ativos renda fixa variavel patrimonio", "investimentos"),
+        new("contas-a-pagar", "Contas a pagar", "Contas", "bills", "contas a pagar faturas despesas boletos", "contas"),
+        new("open-finance", "Open Finance", "Bancos", "bank", "open finance bancos pluggy meu pluggy saldo conta corrente poupanca", "openfinance"),
+        new("segmentos", "Segmentos", "Segmentos", "segments", "segmentos setores classificacao", "investimentos"),
+        new("configuracoes", "Configurações", "Config.", "settings", "configuracoes importar b3 backup mongo senha conta usuarios ambiente compartilhamento compartilhar esposa familia permissoes", "configuracoes")
     ];
 
     private bool _collapsed;
@@ -309,7 +370,61 @@
     private string _confirmacaoSenha = string.Empty;
     private string _buscaMenu = string.Empty;
     private bool _buscaMobileAberta;
+    private bool _carteirasCarregadas;
     private readonly ModeloTrocarSenhaModal _modeloSenhaModal = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        AuthState.MudancaDeEstado += AoMudarSessao;
+        CarteiraContexto.MudancaDeContexto += AoMudarContextoCarteira;
+        if (AuthState.EstaAutenticado)
+        {
+            await CarregarCarteirasCompartilhadasAsync();
+        }
+    }
+
+    private void AoMudarSessao()
+    {
+        if (AuthState.EstaAutenticado)
+        {
+            if (!_carteirasCarregadas)
+            {
+                _ = CarregarCarteirasCompartilhadasAsync();
+            }
+        }
+        else
+        {
+            _carteirasCarregadas = false;
+            CarteiraContexto.Limpar();
+        }
+    }
+
+    private void AoMudarContextoCarteira()
+    {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private async Task CarregarCarteirasCompartilhadasAsync()
+    {
+        try
+        {
+            var resumo = await ApiClient.ObterResumoCompartilhamentosAsync();
+            _carteirasCarregadas = true;
+            CarteiraContexto.AtualizarCarteirasDisponiveis(resumo.Recebidos);
+        }
+        catch
+        {
+            // Não bloqueia a inicialização da UI caso a API ainda esteja indisponível.
+        }
+    }
+
+    private bool ModuloPermitidoNaCarteira(string modulo) => modulo switch
+    {
+        "investimentos" => CarteiraContexto.PermiteInvestimentos,
+        "contas" => CarteiraContexto.PermiteContasAPagar,
+        "openfinance" => CarteiraContexto.PermiteOpenFinance,
+        _ => true
+    };
 
     private IEnumerable<ItemMenuNavegacao> ObterItensMenuFiltrados(bool incluirSubpaginas = false)
     {
@@ -317,6 +432,11 @@
         var baseItens = (temFiltro || incluirSubpaginas)
             ? TodosItensMenu
             : TodosItensMenu.Where(i => !i.ApenasNaBusca);
+
+        if (CarteiraContexto.EstaEmCarteiraCompartilhada)
+        {
+            baseItens = baseItens.Where(i => ModuloPermitidoNaCarteira(i.Modulo));
+        }
 
         if (!temFiltro)
         {
@@ -327,6 +447,63 @@
         return baseItens.Where(i =>
             RemoverAcentos(i.Titulo).Contains(termo, StringComparison.OrdinalIgnoreCase) ||
             RemoverAcentos(i.PalavrasChave).Contains(termo, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private void AoTrocarCarteiraSelect(ChangeEventArgs e)
+    {
+        var valor = e.Value?.ToString();
+        if (string.IsNullOrWhiteSpace(valor))
+        {
+            CarteiraContexto.SelecionarMinhaCarteira();
+            return;
+        }
+
+        if (Guid.TryParse(valor, out var titularId) && CarteiraContexto.SelecionarCarteiraCompartilhada(titularId))
+        {
+            RedirecionarSeRotaNaoPermitida();
+        }
+    }
+
+    private void VoltarParaMinhaCarteira()
+    {
+        CarteiraContexto.SelecionarMinhaCarteira();
+    }
+
+    private void RedirecionarSeRotaNaoPermitida()
+    {
+        var relativa = Navegacao.ToBaseRelativePath(Navegacao.Uri).Split('?')[0].Trim('/').ToLowerInvariant();
+        if (relativa == "configuracoes")
+        {
+            return;
+        }
+
+        var permitida = relativa switch
+        {
+            "contas-a-pagar" => CarteiraContexto.PermiteContasAPagar,
+            "open-finance" => CarteiraContexto.PermiteOpenFinance,
+            _ => CarteiraContexto.PermiteInvestimentos
+        };
+
+        if (!permitida)
+        {
+            var destino = CarteiraContexto.PermiteInvestimentos
+                ? "/"
+                : CarteiraContexto.PermiteContasAPagar
+                    ? "/contas-a-pagar"
+                    : CarteiraContexto.PermiteOpenFinance
+                        ? "/open-finance"
+                        : "/configuracoes?aba=compartilhamento";
+            Navegacao.NavigateTo(destino);
+        }
+    }
+
+    private static string ObterDescricaoModulos(CompartilhamentoRecebidoDto c)
+    {
+        var lista = new List<string>(3);
+        if (c.PermiteInvestimentos) lista.Add("Investimentos");
+        if (c.PermiteContasAPagar) lista.Add("Contas a pagar");
+        if (c.PermiteOpenFinance) lista.Add("Open Finance");
+        return lista.Count > 0 ? string.Join(", ", lista) : "Nenhum";
     }
 
     private static string RemoverAcentos(string texto)
@@ -434,6 +611,18 @@
     {
         _menuUsuarioAberto = false;
         Navegacao.NavigateTo("/configuracoes?aba=conta");
+    }
+
+    private void IrParaCompartilhamento()
+    {
+        _menuUsuarioAberto = false;
+        Navegacao.NavigateTo("/configuracoes?aba=compartilhamento");
+    }
+
+    public void Dispose()
+    {
+        AuthState.MudancaDeEstado -= AoMudarSessao;
+        CarteiraContexto.MudancaDeContexto -= AoMudarContextoCarteira;
     }
 
     private void IrParaPerfilUsuario()

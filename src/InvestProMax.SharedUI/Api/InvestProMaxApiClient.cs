@@ -24,12 +24,18 @@ public sealed class InvestProMaxApiClient : IInvestProMaxApiClient
     private readonly HttpClient _http;
     private readonly AuthState _authState;
     private readonly ITokenStorage _tokenStorage;
+    private readonly CarteiraContextoState _carteiraContexto;
 
-    public InvestProMaxApiClient(HttpClient http, AuthState authState, ITokenStorage tokenStorage)
+    public InvestProMaxApiClient(
+        HttpClient http,
+        AuthState authState,
+        ITokenStorage tokenStorage,
+        CarteiraContextoState carteiraContexto)
     {
         _http = http;
         _authState = authState;
         _tokenStorage = tokenStorage;
+        _carteiraContexto = carteiraContexto;
     }
 
     // ===== Auth =====
@@ -110,6 +116,7 @@ public sealed class InvestProMaxApiClient : IInvestProMaxApiClient
     public async Task LogoutAsync(CancellationToken ct = default)
     {
         _authState.LimparSessao();
+        _carteiraContexto.Limpar();
         await _tokenStorage.LimparAsync();
     }
 
@@ -348,6 +355,20 @@ public sealed class InvestProMaxApiClient : IInvestProMaxApiClient
     public Task RemoverConexaoOpenFinanceAsync(Guid id, bool revogarNaPluggy = false, CancellationToken ct = default) =>
         EnviarSemRespostaAsync(HttpMethod.Delete, ComQuery($"api/open-finance/conexoes/{id}", ("revogarNaPluggy", revogarNaPluggy)), null, ct);
 
+    // ===== Compartilhamentos =====
+
+    public Task<ResumoCompartilhamentosResponse> ObterResumoCompartilhamentosAsync(CancellationToken ct = default) =>
+        ObterAsync<ResumoCompartilhamentosResponse>("api/compartilhamentos/resumo", ct);
+
+    public Task<CompartilhamentoConcedidoDto> CriarCompartilhamentoAsync(CriarCompartilhamentoRequest request, CancellationToken ct = default) =>
+        EnviarJsonAsync<CompartilhamentoConcedidoDto>(HttpMethod.Post, "api/compartilhamentos", request, ct);
+
+    public Task<CompartilhamentoConcedidoDto> AtualizarCompartilhamentoAsync(Guid id, AtualizarCompartilhamentoRequest request, CancellationToken ct = default) =>
+        EnviarJsonAsync<CompartilhamentoConcedidoDto>(HttpMethod.Put, $"api/compartilhamentos/{id}", request, ct);
+
+    public Task RemoverCompartilhamentoAsync(Guid id, CancellationToken ct = default) =>
+        EnviarSemRespostaAsync(HttpMethod.Delete, $"api/compartilhamentos/{id}", null, ct);
+
     // ===== Infra interna =====
 
     private async Task<T> ObterAsync<T>(string url, CancellationToken ct)
@@ -435,6 +456,11 @@ public sealed class InvestProMaxApiClient : IInvestProMaxApiClient
         if (_authState.AccessToken is not null)
         {
             requisicao.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _authState.AccessToken);
+        }
+
+        if (_carteiraContexto.TitularAtivoUsuarioId is Guid titularId)
+        {
+            requisicao.Headers.TryAddWithoutValidation("X-Carteira-Usuario-Id", titularId.ToString("D"));
         }
     }
 

@@ -201,7 +201,7 @@ public class AuthController : ControllerBase
     [ProducesResponseType(typeof(UsuarioResponse), StatusCodes.Status200OK)]
     public async Task<ActionResult<UsuarioResponse>> ObterMinhaConta(CancellationToken ct)
     {
-        var usuario = await _authService.ObterMinhaContaAsync(_usuarioLogado.UsuarioId, ct);
+        var usuario = await _authService.ObterMinhaContaAsync(_usuarioLogado.UsuarioAutenticadoId, ct);
         return Ok(usuario);
     }
 
@@ -214,7 +214,7 @@ public class AuthController : ControllerBase
         CancellationToken ct)
     {
         await _atualizarMinhaContaValidator.ValidateAndThrowAsync(request, ct);
-        var resposta = await _authService.AtualizarMinhaContaAsync(_usuarioLogado.UsuarioId, request, ct);
+        var resposta = await _authService.AtualizarMinhaContaAsync(_usuarioLogado.UsuarioAutenticadoId, request, ct);
         return Ok(resposta);
     }
 
@@ -225,7 +225,7 @@ public class AuthController : ControllerBase
     public async Task<IActionResult> AlterarSenha(AlterarSenhaRequest request, CancellationToken ct)
     {
         await _alterarSenhaValidator.ValidateAndThrowAsync(request, ct);
-        await _authService.AlterarSenhaAsync(_usuarioLogado.UsuarioId, request, ct);
+        await _authService.AlterarSenhaAsync(_usuarioLogado.UsuarioAutenticadoId, request, ct);
         return NoContent();
     }
 
@@ -298,7 +298,7 @@ public class AuthController : ControllerBase
             return true;
         }
 
-        var usuario = await _usuarioRepository.ObterPorIdAsync(_usuarioLogado.UsuarioId, ct);
+        var usuario = await _usuarioRepository.ObterPorIdAsync(_usuarioLogado.UsuarioAutenticadoId, ct);
         return string.Equals(usuario?.NomeUsuario, "admin", StringComparison.OrdinalIgnoreCase);
     }
 

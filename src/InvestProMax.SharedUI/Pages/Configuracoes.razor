@@ -1,6 +1,7 @@
 @page "/configuracoes"
 @inject IInvestProMaxApiClient ApiClient
 @inject AuthState AuthState
+@inject CarteiraContextoState CarteiraContexto
 @inject IJSRuntime Js
 @inject NavigationManager Navegacao
 
@@ -20,6 +21,9 @@
     </button>
     <button type="button" class="@(_abaAtiva == "conta" ? "active" : "")" @onclick="AbrirAbaContaAsync">
         Minha conta
+    </button>
+    <button type="button" class="@(_abaAtiva == "compartilhamento" ? "active" : "")" @onclick="AbrirAbaCompartilhamentoAsync">
+        Compartilhamento
     </button>
     @if (EhAdmin)
     {
@@ -87,6 +91,14 @@
                 </div>
             </button>
 
+            <button type="button" class="user-popover-item" @onclick="AbrirAbaCompartilhamentoAsync">
+                <Icon Name="link" Size="16" />
+                <div class="user-popover-item-body">
+                    <span>Compartilhamento de carteira</span>
+                    <small>Permitir que outra pessoa acompanhe seus dados</small>
+                </div>
+            </button>
+
             @if (EhAdmin)
             {
                 <button type="button" class="user-popover-item" @onclick="AbrirAbaUsuariosAsync">
@@ -110,6 +122,19 @@
 
 @if (_abaAtiva == "importacao")
 {
+    @if (CarteiraContexto.EstaEmCarteiraCompartilhada)
+    {
+        <div class="of-wizard-callout" style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+            <span>
+                <strong>Atenção:</strong> você está visualizando a carteira compartilhada de <strong>@CarteiraContexto.CarteiraAtiva?.TitularNome</strong>.
+                Importações de planilhas, backups e limpeza da base afetam exclusivamente a sua própria carteira e ficam bloqueados no modo compartilhado.
+            </span>
+            <button type="button" class="btn btn-secondary" @onclick="() => CarteiraContexto.SelecionarMinhaCarteira()">
+                Voltar para minha carteira
+            </button>
+        </div>
+    }
+
     <!-- Upload Cards Grid -->
     <div class="upload-grid">
         <label class="card upload-card" style="cursor: pointer; position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;">
@@ -1099,6 +1124,441 @@ else if (_abaAtiva == "ambiente")
         }
     </section>
 }
+else if (_abaAtiva == "compartilhamento")
+{
+    <section class="card" style="margin-bottom: 18px;">
+        <div class="section-title">
+            <div>
+                <h2>Compartilhamento de Carteira e Dados</h2>
+                <p>Compartilhe seus investimentos, contas ou saldos Open Finance com outra pessoa já cadastrada no InvestProMax (ex.: cônjuge ou familiar).</p>
+            </div>
+            <button type="button" class="btn btn-secondary" @onclick="CarregarCompartilhamentosAsync" disabled="@(_carregandoCompartilhamentos || _processando)">
+                <Icon Name="refresh" Size="15" />
+                <span>@(_carregandoCompartilhamentos ? "Atualizando..." : "Atualizar")</span>
+            </button>
+        </div>
+
+        <div class="share-info-grid">
+            <div class="share-info-box">
+                <h3>O que a pessoa convidada passa a ver</h3>
+                <ul>
+                    <li>Somente os <strong>módulos selecionados</strong> por você (Investimentos, Contas a pagar e/ou Open Finance).</li>
+                    <li>Ela entra com o <strong>próprio login</strong> e alterna entre a carteira dela e a sua no menu lateral — os valores <strong>nunca se misturam</strong>.</li>
+                    <li>Em modo <em>Leitura e edição</em>, alterações feitas por ela em módulos liberados ficam registradas na sua carteira.</li>
+                </ul>
+            </div>
+            <div class="share-info-box">
+                <h3>O que nunca é compartilhado</h3>
+                <ul>
+                    <li>Seu login, senha, conta Google, Telegram e dados cadastrais de <em>Minha conta</em>.</li>
+                    <li>Suas chaves privadas da Pluggy (<code>Client ID</code> e <code>Client Secret</code> do Open Finance).</li>
+                    <li>Importação de planilhas B3, backups, limpeza de carteira/base e layout pessoal do Dashboard.</li>
+                </ul>
+            </div>
+            <div class="share-info-box">
+                <h3>Ativação e revogação imediatas</h3>
+                <ul>
+                    <li>Ao confirmar, o acesso é <strong>liberado imediatamente</strong> se o usuário já estiver cadastrado e aprovado.</li>
+                    <li>Você pode mudar os módulos, trocar entre <em>Somente leitura</em> e <em>Leitura e edição</em> ou <strong>revogar o acesso a qualquer momento</strong>.</li>
+                    <li>Se precisar criar a conta da pessoa antes, peça para ela se registrar ou cadastre em <em>Usuários</em> (admin).</li>
+                </ul>
+            </div>
+        </div>
+    </section>
+
+    <section class="card settings-form" style="margin-bottom: 18px;">
+        <div class="section-title">
+            <div>
+                <h2>Novo compartilhamento</h2>
+                <p>Defina exatamente quem vai acompanhar seus dados, quais módulos serão visíveis e se poderá editar.</p>
+            </div>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(_erroCompartilhamentoForm))
+        {
+            <div class="alerta-erro" style="margin-bottom: 12px;">@_erroCompartilhamentoForm</div>
+        }
+
+        <div style="display: flex; flex-direction: column; gap: 16px;">
+            <label class="field" style="max-width: 460px;">
+                <span>E-mail ou login do usuário (já cadastrado e aprovado)</span>
+                <input type="text" @bind="_identificadorCompartilhar" maxlength="255" placeholder="Ex.: esposa@email.com ou maria.silva" autocomplete="off" />
+            </label>
+
+            <div>
+                <div style="font-size: 12px; font-weight: 700; color: var(--ink); margin-bottom: 8px;">1. Escolha os módulos que serão compartilhados</div>
+                <div class="share-modules-grid">
+                    <label class="share-module-option @(_compartilharInvestimentos ? "selected" : "")">
+                        <input type="checkbox" @bind="_compartilharInvestimentos" />
+                        <div>
+                            <strong>Investimentos</strong>
+                            <small>Libera Dashboard, Papéis, Transações, Dividendos, Inventário, Evolução Patrimonial, Ativos e Segmentos.</small>
+                        </div>
+                    </label>
+
+                    <label class="share-module-option @(_compartilharContasAPagar ? "selected" : "")">
+                        <input type="checkbox" @bind="_compartilharContasAPagar" />
+                        <div>
+                            <strong>Contas a pagar</strong>
+                            <small>Libera a visualização (e gestão, se editável) de contas recorrentes/parceladas, faturas e pagamentos.</small>
+                        </div>
+                    </label>
+
+                    <label class="share-module-option @(_compartilharOpenFinance ? "selected" : "")">
+                        <input type="checkbox" @bind="_compartilharOpenFinance" />
+                        <div>
+                            <strong>Open Finance</strong>
+                            <small>Libera bancos vinculados e saldos em conta via Pluggy. Seu Client ID e Client Secret permanecem ocultos.</small>
+                        </div>
+                    </label>
+                </div>
+            </div>
+
+            <div>
+                <div style="font-size: 12px; font-weight: 700; color: var(--ink); margin-bottom: 8px;">2. Escolha o nível de permissão</div>
+                <div class="share-modules-grid">
+                    <label class="share-perm-option @(_nivelPermissaoNovo == NivelPermissaoCompartilhamento.SomenteLeitura ? "selected" : "")">
+                        <input type="radio"
+                               name="nivelPermissaoNovo"
+                               checked="@(_nivelPermissaoNovo == NivelPermissaoCompartilhamento.SomenteLeitura)"
+                               @onchange="@(() => _nivelPermissaoNovo = NivelPermissaoCompartilhamento.SomenteLeitura)" />
+                        <div>
+                            <strong>Somente leitura (Recomendado)</strong>
+                            <small>A pessoa acompanha valores, gráficos e saldos com total segurança, sem poder criar, editar ou excluir registros.</small>
+                        </div>
+                    </label>
+
+                    <label class="share-perm-option @(_nivelPermissaoNovo == NivelPermissaoCompartilhamento.LeituraEEscrita ? "selected" : "")">
+                        <input type="radio"
+                               name="nivelPermissaoNovo"
+                               checked="@(_nivelPermissaoNovo == NivelPermissaoCompartilhamento.LeituraEEscrita)"
+                               @onchange="@(() => _nivelPermissaoNovo = NivelPermissaoCompartilhamento.LeituraEEscrita)" />
+                        <div>
+                            <strong>Leitura e edição</strong>
+                            <small><strong>Atenção:</strong> além de visualizar, a pessoa poderá adicionar, alterar e excluir lançamentos nos módulos liberados acima.</small>
+                        </div>
+                    </label>
+                </div>
+            </div>
+
+            <div class="of-wizard-callout" style="margin-bottom: 0;">
+                <strong>Resumo do que você está liberando:</strong>
+                @ObterResumoDinamicoNovoCompartilhamento()
+            </div>
+
+            <div>
+                <button type="button" class="btn btn-primary" @onclick="SolicitarConfirmacaoNovoCompartilhamento" disabled="@_processando">
+                    <Icon Name="link" Size="16" /><span>Revisar e liberar compartilhamento</span>
+                </button>
+            </div>
+        </div>
+    </section>
+
+    <section class="card" style="margin-bottom: 18px;">
+        <div class="section-title">
+            <div>
+                <h2>Pessoas com acesso aos meus dados</h2>
+                <p>Usuários que podem alternar para a sua carteira neste momento.</p>
+            </div>
+        </div>
+
+        @if (_carregandoCompartilhamentos && _resumoCompartilhamentos is null)
+        {
+            <p style="color: var(--muted); font-size: 13px;">Carregando compartilhamentos...</p>
+        }
+        else if ((_resumoCompartilhamentos?.Concedidos.Count ?? 0) == 0)
+        {
+            <p style="color: var(--muted); font-size: 13px; margin: 0;">
+                Você ainda não compartilhou sua carteira com ninguém. Use o formulário acima para liberar acesso quando desejar.
+            </p>
+        }
+        else
+        {
+            <div class="share-list">
+                @foreach (var item in _resumoCompartilhamentos!.Concedidos)
+                {
+                    <div class="share-list-card">
+                        <div class="share-list-card-meta">
+                            <div>
+                                <strong>@item.ConvidadoNome</strong>
+                                <span style="color: var(--muted); font-size: 12px; margin-left: 6px;">(@@@item.ConvidadoNomeUsuario · @item.ConvidadoEmail)</span>
+                            </div>
+                            <div class="share-badges-row">
+                                <span class="badge @(item.NivelPermissao == NivelPermissaoCompartilhamento.SomenteLeitura ? "badge-info" : "badge-positive")">
+                                    @(item.NivelPermissao == NivelPermissaoCompartilhamento.SomenteLeitura ? "Somente leitura" : "Leitura e edição")
+                                </span>
+                                @if (item.PermiteInvestimentos)
+                                {
+                                    <span class="badge badge-neutral">Investimentos</span>
+                                }
+                                @if (item.PermiteContasAPagar)
+                                {
+                                    <span class="badge badge-neutral">Contas a pagar</span>
+                                }
+                                @if (item.PermiteOpenFinance)
+                                {
+                                    <span class="badge badge-neutral">Open Finance</span>
+                                }
+                            </div>
+                        </div>
+
+                        <div class="share-list-actions">
+                            <button type="button" class="btn btn-secondary" @onclick="() => AbrirModalEditarCompartilhamento(item)" disabled="@_processando">
+                                <Icon Name="edit" Size="14" /><span>Editar permissões</span>
+                            </button>
+                            <button type="button" class="btn btn-danger" @onclick="() => AbrirModalRevogarCompartilhamento(item)" disabled="@_processando">
+                                <Icon Name="trash" Size="14" /><span>Revogar acesso</span>
+                            </button>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </section>
+
+    <section class="card">
+        <div class="section-title">
+            <div>
+                <h2>Carteiras compartilhadas comigo</h2>
+                <p>Pessoas que liberaram os dados delas para você acompanhar.</p>
+            </div>
+        </div>
+
+        @if (_carregandoCompartilhamentos && _resumoCompartilhamentos is null)
+        {
+            <p style="color: var(--muted); font-size: 13px;">Carregando carteiras compartilhadas...</p>
+        }
+        else if ((_resumoCompartilhamentos?.Recebidos.Count ?? 0) == 0)
+        {
+            <p style="color: var(--muted); font-size: 13px; margin: 0;">
+                Nenhuma carteira foi compartilhada com a sua conta até o momento.
+            </p>
+        }
+        else
+        {
+            <div class="share-list">
+                @foreach (var item in _resumoCompartilhamentos!.Recebidos)
+                {
+                    var estaAtiva = CarteiraContexto.TitularAtivoUsuarioId == item.TitularUsuarioId;
+                    <div class="share-list-card">
+                        <div class="share-list-card-meta">
+                            <div>
+                                <strong>@item.TitularNome</strong>
+                                <span style="color: var(--muted); font-size: 12px; margin-left: 6px;">(@@@item.TitularNomeUsuario · @item.TitularEmail)</span>
+                            </div>
+                            <div class="share-badges-row">
+                                @if (estaAtiva)
+                                {
+                                    <span class="badge badge-positive">Em visualização</span>
+                                }
+                                <span class="badge @(item.NivelPermissao == NivelPermissaoCompartilhamento.SomenteLeitura ? "badge-info" : "badge-neutral")">
+                                    @(item.NivelPermissao == NivelPermissaoCompartilhamento.SomenteLeitura ? "Somente leitura" : "Leitura e edição")
+                                </span>
+                                @if (item.PermiteInvestimentos)
+                                {
+                                    <span class="badge badge-neutral">Investimentos</span>
+                                }
+                                @if (item.PermiteContasAPagar)
+                                {
+                                    <span class="badge badge-neutral">Contas a pagar</span>
+                                }
+                                @if (item.PermiteOpenFinance)
+                                {
+                                    <span class="badge badge-neutral">Open Finance</span>
+                                }
+                            </div>
+                        </div>
+
+                        <div class="share-list-actions">
+                            @if (estaAtiva)
+                            {
+                                <button type="button" class="btn btn-secondary" @onclick="() => CarteiraContexto.SelecionarMinhaCarteira()" disabled="@_processando">
+                                    Voltar para minha carteira
+                                </button>
+                            }
+                            else
+                            {
+                                <button type="button" class="btn btn-primary" @onclick="() => VisualizarCarteiraRecebida(item)" disabled="@_processando">
+                                    Visualizar carteira
+                                </button>
+                            }
+                            <button type="button" class="btn btn-danger" @onclick="() => AbrirModalSairCompartilhamento(item)" disabled="@_processando">
+                                Sair
+                            </button>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </section>
+}
+
+@if (_confirmandoCriacaoCompartilhamento)
+{
+    <div class="overlay modal-overlay" @onclick="() => _confirmandoCriacaoCompartilhamento = false">
+        <div class="modal" @onclick:stopPropagation="true" style="max-width: 500px;">
+            <div class="modal-head">
+                <div>
+                    <h2>Confirmar compartilhamento</h2>
+                    <p>Revise os detalhes antes de liberar acesso imediato à sua carteira</p>
+                </div>
+                <button type="button" class="icon-btn" @onclick="() => _confirmandoCriacaoCompartilhamento = false"><Icon Name="close" Size="16" /></button>
+            </div>
+            <div class="modal-body" style="padding: 20px; display: flex; flex-direction: column; gap: 12px;">
+                <p style="margin: 0; font-size: 13px; color: var(--ink); line-height: 1.55;">
+                    Você está prestes a liberar acesso <strong>imediato</strong> para <strong>@_identificadorCompartilhar.Trim()</strong>:
+                </p>
+                <div class="of-cred-summary">
+                    <div>
+                        <span>Módulos liberados</span>
+                        <strong>@ObterListaModulosTexto(_compartilharInvestimentos, _compartilharContasAPagar, _compartilharOpenFinance)</strong>
+                    </div>
+                    <div>
+                        <span>Permissão</span>
+                        <strong>@(_nivelPermissaoNovo == NivelPermissaoCompartilhamento.SomenteLeitura ? "Somente leitura (sem alterações)" : "Leitura e edição (permite alterar/excluir nos módulos acima)")</strong>
+                    </div>
+                </div>
+                <div class="of-wizard-callout" style="margin: 0;">
+                    Você poderá alterar ou revogar esse acesso a qualquer momento na aba <strong>Compartilhamento</strong>.
+                </div>
+            </div>
+            <div class="modal-foot">
+                <button type="button" class="btn btn-secondary" @onclick="() => _confirmandoCriacaoCompartilhamento = false" disabled="@_processando">Cancelar</button>
+                <button type="button" class="btn btn-primary" @onclick="ConfirmarCriarCompartilhamentoAsync" disabled="@_processando">
+                    @(_processando ? "Liberando..." : "Confirmar e liberar")
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (_compartilhamentoEditando is not null)
+{
+    <div class="overlay modal-overlay" @onclick="FecharModalEditarCompartilhamento">
+        <div class="modal" @onclick:stopPropagation="true" style="max-width: 540px;">
+            <div class="modal-head">
+                <div>
+                    <h2>Editar permissões de @_compartilhamentoEditando.ConvidadoNome</h2>
+                    <p>@@ @_compartilhamentoEditando.ConvidadoNomeUsuario · @_compartilhamentoEditando.ConvidadoEmail</p>
+                </div>
+                <button type="button" class="icon-btn" @onclick="FecharModalEditarCompartilhamento"><Icon Name="close" Size="16" /></button>
+            </div>
+            <div class="modal-body" style="padding: 20px; display: flex; flex-direction: column; gap: 14px;">
+                @if (!string.IsNullOrWhiteSpace(_erroEditarCompartilhamento))
+                {
+                    <div class="alerta-erro">@_erroEditarCompartilhamento</div>
+                }
+
+                <div style="font-size: 12px; font-weight: 700; color: var(--ink);">Módulos compartilhados</div>
+                <div class="share-modules-grid">
+                    <label class="share-module-option @(_editarInvestimentos ? "selected" : "")">
+                        <input type="checkbox" @bind="_editarInvestimentos" />
+                        <div>
+                            <strong>Investimentos</strong>
+                            <small>Dashboard, Papéis, Transações, Dividendos, Inventário, Evolução e Ativos.</small>
+                        </div>
+                    </label>
+                    <label class="share-module-option @(_editarContasAPagar ? "selected" : "")">
+                        <input type="checkbox" @bind="_editarContasAPagar" />
+                        <div>
+                            <strong>Contas a pagar</strong>
+                            <small>Contas, faturas e pagamentos.</small>
+                        </div>
+                    </label>
+                    <label class="share-module-option @(_editarOpenFinance ? "selected" : "")">
+                        <input type="checkbox" @bind="_editarOpenFinance" />
+                        <div>
+                            <strong>Open Finance</strong>
+                            <small>Bancos vinculados e saldos em conta.</small>
+                        </div>
+                    </label>
+                </div>
+
+                <div style="font-size: 12px; font-weight: 700; color: var(--ink);">Nível de permissão</div>
+                <div class="share-modules-grid">
+                    <label class="share-perm-option @(_editarNivelPermissao == NivelPermissaoCompartilhamento.SomenteLeitura ? "selected" : "")">
+                        <input type="radio"
+                               name="editarNivelPermissao"
+                               checked="@(_editarNivelPermissao == NivelPermissaoCompartilhamento.SomenteLeitura)"
+                               @onchange="@(() => _editarNivelPermissao = NivelPermissaoCompartilhamento.SomenteLeitura)" />
+                        <div>
+                            <strong>Somente leitura</strong>
+                            <small>Acompanhamento seguro sem edição.</small>
+                        </div>
+                    </label>
+                    <label class="share-perm-option @(_editarNivelPermissao == NivelPermissaoCompartilhamento.LeituraEEscrita ? "selected" : "")">
+                        <input type="radio"
+                               name="editarNivelPermissao"
+                               checked="@(_editarNivelPermissao == NivelPermissaoCompartilhamento.LeituraEEscrita)"
+                               @onchange="@(() => _editarNivelPermissao = NivelPermissaoCompartilhamento.LeituraEEscrita)" />
+                        <div>
+                            <strong>Leitura e edição</strong>
+                            <small>Permite adicionar, editar e excluir nos módulos acima.</small>
+                        </div>
+                    </label>
+                </div>
+            </div>
+            <div class="modal-foot">
+                <button type="button" class="btn btn-secondary" @onclick="FecharModalEditarCompartilhamento" disabled="@_processando">Cancelar</button>
+                <button type="button" class="btn btn-primary" @onclick="SalvarEdicaoCompartilhamentoAsync" disabled="@_processando">
+                    @(_processando ? "Salvando..." : "Salvar permissões")
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (_compartilhamentoRevogando is not null)
+{
+    <div class="overlay modal-overlay" @onclick="() => _compartilhamentoRevogando = null">
+        <div class="modal" @onclick:stopPropagation="true" style="max-width: 440px;">
+            <div class="modal-head">
+                <div>
+                    <h2>Revogar acesso</h2>
+                    <p>@_compartilhamentoRevogando.ConvidadoNome</p>
+                </div>
+                <button type="button" class="icon-btn" @onclick="() => _compartilhamentoRevogando = null"><Icon Name="close" Size="16" /></button>
+            </div>
+            <div class="modal-body" style="padding: 20px;">
+                <p style="margin: 0; font-size: 13px; color: var(--ink); line-height: 1.55;">
+                    Deseja revogar imediatamente o acesso de <strong>@_compartilhamentoRevogando.ConvidadoNome</strong> aos seus dados? Ela deixará de ver sua carteira na mesma hora.
+                </p>
+            </div>
+            <div class="modal-foot">
+                <button type="button" class="btn btn-secondary" @onclick="() => _compartilhamentoRevogando = null" disabled="@_processando">Cancelar</button>
+                <button type="button" class="btn btn-danger" @onclick="ConfirmarRevogarCompartilhamentoAsync" disabled="@_processando">
+                    @(_processando ? "Revogando..." : "Sim, revogar acesso")
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (_compartilhamentoSaindo is not null)
+{
+    <div class="overlay modal-overlay" @onclick="() => _compartilhamentoSaindo = null">
+        <div class="modal" @onclick:stopPropagation="true" style="max-width: 440px;">
+            <div class="modal-head">
+                <div>
+                    <h2>Sair da carteira compartilhada</h2>
+                    <p>@_compartilhamentoSaindo.TitularNome</p>
+                </div>
+                <button type="button" class="icon-btn" @onclick="() => _compartilhamentoSaindo = null"><Icon Name="close" Size="16" /></button>
+            </div>
+            <div class="modal-body" style="padding: 20px;">
+                <p style="margin: 0; font-size: 13px; color: var(--ink); line-height: 1.55;">
+                    Deseja deixar de acompanhar a carteira de <strong>@_compartilhamentoSaindo.TitularNome</strong>? Caso queira acessar novamente depois, o titular precisará compartilhar outra vez.
+                </p>
+            </div>
+            <div class="modal-foot">
+                <button type="button" class="btn btn-secondary" @onclick="() => _compartilhamentoSaindo = null" disabled="@_processando">Cancelar</button>
+                <button type="button" class="btn btn-danger" @onclick="ConfirmarSairCompartilhamentoAsync" disabled="@_processando">
+                    @(_processando ? "Saindo..." : "Confirmar saída")
+                </button>
+            </div>
+        </div>
+    </div>
+}
 
 @code {
     [SupplyParameterFromQuery(Name = "aba")]
@@ -1164,9 +1624,262 @@ else if (_abaAtiva == "ambiente")
     private bool _carregandoMinhaConta;
     private bool _minhaContaCarregada;
 
+    private ResumoCompartilhamentosResponse? _resumoCompartilhamentos;
+    private bool _carregandoCompartilhamentos;
+    private string _identificadorCompartilhar = string.Empty;
+    private bool _compartilharInvestimentos = true;
+    private bool _compartilharContasAPagar;
+    private bool _compartilharOpenFinance;
+    private NivelPermissaoCompartilhamento _nivelPermissaoNovo = NivelPermissaoCompartilhamento.SomenteLeitura;
+    private string? _erroCompartilhamentoForm;
+    private bool _confirmandoCriacaoCompartilhamento;
+
+    private CompartilhamentoConcedidoDto? _compartilhamentoEditando;
+    private bool _editarInvestimentos;
+    private bool _editarContasAPagar;
+    private bool _editarOpenFinance;
+    private NivelPermissaoCompartilhamento _editarNivelPermissao;
+    private string? _erroEditarCompartilhamento;
+
+    private CompartilhamentoConcedidoDto? _compartilhamentoRevogando;
+    private CompartilhamentoRecebidoDto? _compartilhamentoSaindo;
+
     protected override async Task OnInitializedAsync()
     {
         await CarregarInfoAmbienteAsync();
+        if (string.Equals(AbaQuery, "compartilhamento", StringComparison.OrdinalIgnoreCase))
+        {
+            await CarregarCompartilhamentosAsync();
+        }
+    }
+
+    private async Task AbrirAbaCompartilhamentoAsync()
+    {
+        _abaAtiva = "compartilhamento";
+        await CarregarCompartilhamentosAsync();
+    }
+
+    private async Task CarregarCompartilhamentosAsync()
+    {
+        _carregandoCompartilhamentos = true;
+        try
+        {
+            _resumoCompartilhamentos = await ApiClient.ObterResumoCompartilhamentosAsync();
+            CarteiraContexto.AtualizarCarteirasDisponiveis(_resumoCompartilhamentos.Recebidos);
+        }
+        catch (ApiException ex)
+        {
+            _mensagemErro = ex.Message;
+        }
+        finally
+        {
+            _carregandoCompartilhamentos = false;
+        }
+    }
+
+    private void SolicitarConfirmacaoNovoCompartilhamento()
+    {
+        _erroCompartilhamentoForm = null;
+        _mensagemErro = null;
+        _mensagemSucesso = null;
+
+        if (string.IsNullOrWhiteSpace(_identificadorCompartilhar) || _identificadorCompartilhar.Trim().Length < 3)
+        {
+            _erroCompartilhamentoForm = "Informe o e-mail ou login (mínimo 3 caracteres) do usuário com quem deseja compartilhar.";
+            return;
+        }
+
+        if (!_compartilharInvestimentos && !_compartilharContasAPagar && !_compartilharOpenFinance)
+        {
+            _erroCompartilhamentoForm = "Selecione pelo menos um módulo para compartilhar (Investimentos, Contas a pagar ou Open Finance).";
+            return;
+        }
+
+        _confirmandoCriacaoCompartilhamento = true;
+    }
+
+    private async Task ConfirmarCriarCompartilhamentoAsync()
+    {
+        _erroCompartilhamentoForm = null;
+        _mensagemErro = null;
+        _mensagemSucesso = null;
+        _processando = true;
+
+        try
+        {
+            var criado = await ApiClient.CriarCompartilhamentoAsync(new CriarCompartilhamentoRequest(
+                _identificadorCompartilhar.Trim(),
+                _nivelPermissaoNovo,
+                _compartilharInvestimentos,
+                _compartilharContasAPagar,
+                _compartilharOpenFinance));
+
+            _confirmandoCriacaoCompartilhamento = false;
+            _identificadorCompartilhar = string.Empty;
+            _mensagemSucesso = $"Compartilhamento liberado imediatamente para {criado.ConvidadoNome} (@{criado.ConvidadoNomeUsuario})!";
+            await CarregarCompartilhamentosAsync();
+        }
+        catch (ApiException ex)
+        {
+            _confirmandoCriacaoCompartilhamento = false;
+            _erroCompartilhamentoForm = ex.Message;
+        }
+        finally
+        {
+            _processando = false;
+        }
+    }
+
+    private void AbrirModalEditarCompartilhamento(CompartilhamentoConcedidoDto item)
+    {
+        _compartilhamentoEditando = item;
+        _editarInvestimentos = item.PermiteInvestimentos;
+        _editarContasAPagar = item.PermiteContasAPagar;
+        _editarOpenFinance = item.PermiteOpenFinance;
+        _editarNivelPermissao = item.NivelPermissao;
+        _erroEditarCompartilhamento = null;
+    }
+
+    private void FecharModalEditarCompartilhamento()
+    {
+        _compartilhamentoEditando = null;
+        _erroEditarCompartilhamento = null;
+    }
+
+    private async Task SalvarEdicaoCompartilhamentoAsync()
+    {
+        if (_compartilhamentoEditando is null) return;
+
+        if (!_editarInvestimentos && !_editarContasAPagar && !_editarOpenFinance)
+        {
+            _erroEditarCompartilhamento = "Mantenha pelo menos um módulo selecionado (ou revogue o acesso).";
+            return;
+        }
+
+        _erroEditarCompartilhamento = null;
+        _mensagemErro = null;
+        _mensagemSucesso = null;
+        _processando = true;
+
+        try
+        {
+            var atualizado = await ApiClient.AtualizarCompartilhamentoAsync(
+                _compartilhamentoEditando.Id,
+                new AtualizarCompartilhamentoRequest(
+                    _editarNivelPermissao,
+                    _editarInvestimentos,
+                    _editarContasAPagar,
+                    _editarOpenFinance));
+
+            _compartilhamentoEditando = null;
+            _mensagemSucesso = $"Permissões de {atualizado.ConvidadoNome} atualizadas com sucesso.";
+            await CarregarCompartilhamentosAsync();
+        }
+        catch (ApiException ex)
+        {
+            _erroEditarCompartilhamento = ex.Message;
+        }
+        finally
+        {
+            _processando = false;
+        }
+    }
+
+    private void AbrirModalRevogarCompartilhamento(CompartilhamentoConcedidoDto item) =>
+        _compartilhamentoRevogando = item;
+
+    private async Task ConfirmarRevogarCompartilhamentoAsync()
+    {
+        if (_compartilhamentoRevogando is null) return;
+
+        var nome = _compartilhamentoRevogando.ConvidadoNome;
+        _mensagemErro = null;
+        _mensagemSucesso = null;
+        _processando = true;
+
+        try
+        {
+            await ApiClient.RemoverCompartilhamentoAsync(_compartilhamentoRevogando.Id);
+            _compartilhamentoRevogando = null;
+            _mensagemSucesso = $"Acesso de {nome} revogado imediatamente.";
+            await CarregarCompartilhamentosAsync();
+        }
+        catch (ApiException ex)
+        {
+            _compartilhamentoRevogando = null;
+            _mensagemErro = ex.Message;
+        }
+        finally
+        {
+            _processando = false;
+        }
+    }
+
+    private void VisualizarCarteiraRecebida(CompartilhamentoRecebidoDto item)
+    {
+        if (!CarteiraContexto.SelecionarCarteiraCompartilhada(item.TitularUsuarioId))
+        {
+            return;
+        }
+
+        var destino = item.PermiteInvestimentos
+            ? "/"
+            : item.PermiteContasAPagar
+                ? "/contas-a-pagar"
+                : "/open-finance";
+
+        Navegacao.NavigateTo(destino);
+    }
+
+    private void AbrirModalSairCompartilhamento(CompartilhamentoRecebidoDto item) =>
+        _compartilhamentoSaindo = item;
+
+    private async Task ConfirmarSairCompartilhamentoAsync()
+    {
+        if (_compartilhamentoSaindo is null) return;
+
+        var nome = _compartilhamentoSaindo.TitularNome;
+        _mensagemErro = null;
+        _mensagemSucesso = null;
+        _processando = true;
+
+        try
+        {
+            await ApiClient.RemoverCompartilhamentoAsync(_compartilhamentoSaindo.Id);
+            _compartilhamentoSaindo = null;
+            _mensagemSucesso = $"Você saiu do compartilhamento da carteira de {nome}.";
+            await CarregarCompartilhamentosAsync();
+        }
+        catch (ApiException ex)
+        {
+            _compartilhamentoSaindo = null;
+            _mensagemErro = ex.Message;
+        }
+        finally
+        {
+            _processando = false;
+        }
+    }
+
+    private string ObterResumoDinamicoNovoCompartilhamento()
+    {
+        var usuario = string.IsNullOrWhiteSpace(_identificadorCompartilhar)
+            ? "(informe o usuário)"
+            : _identificadorCompartilhar.Trim();
+        var modulos = ObterListaModulosTexto(_compartilharInvestimentos, _compartilharContasAPagar, _compartilharOpenFinance);
+        var permissao = _nivelPermissaoNovo == NivelPermissaoCompartilhamento.SomenteLeitura
+            ? "Somente leitura"
+            : "Leitura e edição";
+        return $"Usuário {usuario} terá acesso a [{modulos}] no modo {permissao}.";
+    }
+
+    private static string ObterListaModulosTexto(bool inv, bool contas, bool of)
+    {
+        var lista = new List<string>(3);
+        if (inv) lista.Add("Investimentos");
+        if (contas) lista.Add("Contas a pagar");
+        if (of) lista.Add("Open Finance");
+        return lista.Count > 0 ? string.Join(", ", lista) : "Nenhum módulo selecionado";
     }
 
     private async Task AbrirAbaContaAsync()
@@ -1280,6 +1993,10 @@ else if (_abaAtiva == "ambiente")
         if (_abaAtiva == "conta" && !_minhaContaCarregada)
         {
             await CarregarMinhaContaAsync();
+        }
+        else if (_abaAtiva == "compartilhamento" && _resumoCompartilhamentos is null)
+        {
+            await CarregarCompartilhamentosAsync();
         }
         else if (_abaAtiva == "usuarios" && EhAdmin && _usuarios.Count == 0)
         {

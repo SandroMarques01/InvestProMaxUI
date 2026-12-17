@@ -1,6 +1,7 @@
 using InvestProMax.Application.Ativos;
 using InvestProMax.Application.Auth;
 using InvestProMax.Application.Common.Interfaces;
+using InvestProMax.Application.Compartilhamento;
 using InvestProMax.Application.Configuracao;
 using InvestProMax.Application.Contas;
 using InvestProMax.Application.Dividendos;
@@ -109,6 +110,7 @@ public static class DependencyInjection
         services.AddScoped<IFaturaRepository, FaturaRepository>();
         services.AddScoped<IConexaoOpenFinanceRepository, ConexaoOpenFinanceRepository>();
         services.AddScoped<ICredencialPluggyRepository, CredencialPluggyRepository>();
+        services.AddScoped<ICompartilhamentoCarteiraRepository, CompartilhamentoCarteiraRepository>();
 
         services.AddMemoryCache();
         services.Configure<OpenFinanceOptions>(configuration.GetSection(OpenFinanceOptions.SecaoConfiguracao));

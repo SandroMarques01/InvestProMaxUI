@@ -1,6 +1,7 @@
 using FluentValidation;
 using InvestProMax.Application.Ativos;
 using InvestProMax.Application.Auth;
+using InvestProMax.Application.Compartilhamento;
 using InvestProMax.Application.Configuracao;
 using InvestProMax.Application.Contas;
 using InvestProMax.Application.Cotacoes;
@@ -38,6 +39,7 @@ public static class DependencyInjection
         services.AddScoped<IDashboardService, DashboardService>();
         services.AddScoped<IAtualizacaoCotacoesService, AtualizacaoCotacoesService>();
         services.AddScoped<IOpenFinanceService, OpenFinanceService>();
+        services.AddScoped<ICompartilhamentoService, CompartilhamentoService>();
 
         services.AddValidatorsFromAssemblyContaining(typeof(DependencyInjection));
 
